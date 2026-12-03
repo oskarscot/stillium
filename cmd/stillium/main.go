@@ -24,6 +24,8 @@ func main() {
 
 	var logLevel zerolog.Level
 	switch cfg.App.LogLevel {
+	case "trace":
+		logLevel = zerolog.TraceLevel
 	case "debug":
 		logLevel = zerolog.DebugLevel
 	case "info":
@@ -39,7 +41,7 @@ func main() {
 	zerolog.SetGlobalLevel(logLevel)
 	logger.Debug().Str("level", logLevel.String()).Msg("log level set")
 
-	s := stillium.NewApplication(&logger)
+	s := stillium.NewApplication(&logger, cfg)
 
 	if err := s.Run(); err != nil {
 		logger.Fatal().Err(err).Msg("failed to run stillium")

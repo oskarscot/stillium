@@ -72,7 +72,7 @@ func LoadConfig() (*Config, error) {
 func createDefaultConfig() *Config {
 	config := &Config{
 		App: AppConfig{
-			LogLevel: "info",
+			LogLevel: "trace",
 		},
 		Server: ServerConfig{
 			Port: "5555",

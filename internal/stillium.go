@@ -7,17 +7,21 @@ import (
 	"syscall"
 
 	"github.com/oskarscot/stillium/internal/auth"
+	"github.com/oskarscot/stillium/internal/config"
+	"github.com/oskarscot/stillium/internal/server"
 	"github.com/rs/zerolog"
 )
 
 type Stillium struct {
-	logger        *zerolog.Logger
-	serverSession *auth.ServerSessionConfig
+	Logger        *zerolog.Logger
+	Config        *config.Config
+	ServerSession *auth.ServerSessionConfig
 }
 
-func NewApplication(logger *zerolog.Logger) *Stillium {
+func NewApplication(logger *zerolog.Logger, cfg *config.Config) *Stillium {
 	return &Stillium{
-		logger: logger,
+		Logger: logger,
+		Config: cfg,
 	}
 }
 
@@ -31,7 +35,7 @@ func (s *Stillium) Run() error {
 	if err != nil {
 		return err
 	}
-	s.serverSession = cfg
+	s.ServerSession = cfg
 
 	go func() {
 		if err := auth.StartSessionKeepAlive(ctx, cfg); err != nil && ctx.Err() == nil {
@@ -39,7 +43,15 @@ func (s *Stillium) Run() error {
 		}
 	}()
 
-	s.logger.Info().Msg("server authenticated")
+	server := server.NewServer(&s.Config.Server)
+
+	go func() {
+		if err := server.ListenAndServe(ctx); err != nil && ctx.Err() == nil {
+			fatalErr <- err
+		}
+	}()
+
+	s.Logger.Info().Msg("server authenticated")
 
 	select {
 	case err := <-fatalErr:

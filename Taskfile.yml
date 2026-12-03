@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+tasks:
+  run:
+    dir: ./run
+    cmds:
+      - go run ../cmd/stillium/*.go
+    silent: true

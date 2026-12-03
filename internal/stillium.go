@@ -2,6 +2,9 @@ package stillium
 
 import (
 	"context"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/oskarscot/stillium/internal/auth"
 	"github.com/rs/zerolog"
@@ -19,7 +22,10 @@ func NewApplication(logger *zerolog.Logger) *Stillium {
 }
 
 func (s *Stillium) Run() error {
-	ctx := context.Background()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	fatalErr := make(chan error, 1)
 
 	cfg, err := auth.AuthenticateServer(ctx)
 	if err != nil {
@@ -27,5 +33,18 @@ func (s *Stillium) Run() error {
 	}
 	s.serverSession = cfg
 
-	return nil
+	go func() {
+		if err := auth.StartSessionKeepAlive(ctx, cfg); err != nil && ctx.Err() == nil {
+			fatalErr <- err
+		}
+	}()
+
+	s.logger.Info().Msg("server authenticated")
+
+	select {
+	case err := <-fatalErr:
+		return err
+	case <-ctx.Done():
+		return nil
+	}
 }

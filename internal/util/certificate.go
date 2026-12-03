@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -51,9 +52,11 @@ func NewSelfSignedCertificate() (HytaleCertificate, error) {
 		return HytaleCertificate{}, fmt.Errorf("parse generated certificate: %w", err)
 	}
 
+	digest := sha256.Sum256(cert.Raw)
+
 	return HytaleCertificate{
 		Certificate: cert,
 		KeyPair:     pk,
-		Fingerprint: base64.RawURLEncoding.EncodeToString(bytes),
+		Fingerprint: base64.RawURLEncoding.EncodeToString(digest[:]),
 	}, nil
 }

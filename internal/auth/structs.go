@@ -54,14 +54,28 @@ type NewSessionRequest struct {
 	UUID string `json:"uuid"`
 }
 
-type NewSessionResponse struct {
+type SessionResponse struct {
 	ExpiresAt     time.Time `json:"expiresAt"`
 	IdentityToken string    `json:"identityToken"`
 	SessionToken  string    `json:"sessionToken"`
 }
 
 type ServerSessionConfig struct {
+	ExpiresAt     time.Time
 	Audience      string
 	IdentityToken string
 	SessionToken  string
+}
+
+type SessionJwksResponse struct {
+	Keys []HytaleSessionKey `json:"keys"`
+}
+
+type HytaleSessionKey struct {
+	Alg string `json:"alg"`
+	Crv string `json:"crv"`
+	Kid string `json:"kid"`
+	Kty string `json:"kty"`
+	Use string `json:"use"`
+	X   string `json:"x"`
 }

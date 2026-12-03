@@ -19,7 +19,6 @@ const (
 	HytaleDeviceAuth  string = "https://oauth.accounts.hytale.com/oauth2/device/auth"
 	HytaleAuthToken   string = "https://oauth.accounts.hytale.com/oauth2/token"
 	HytaleGetProfiles string = "https://account-data.hytale.com/my-account/get-profiles"
-	HytaleNewSession  string = "https://sessions.hytale.com/game-session/new"
 )
 
 var (
@@ -72,15 +71,15 @@ func refreshToken(ctx context.Context, s PersistedServerSession) (*ServerSession
 		return nil, fmt.Errorf("failed to parse token refresh reply: %w", err)
 	}
 
-	session, err := CreateNewSession(ctx, reply.AccessToken, s.Profile)
-	if err != nil {
-		return nil, err
-	}
-
 	SaveServerSession(PersistedServerSession{
 		RefreshToken: reply.RefreshToken,
 		Profile:      s.Profile,
 	})
+
+	session, err := CreateNewSession(ctx, reply.AccessToken, s.Profile)
+	if err != nil {
+		return nil, err
+	}
 
 	config := NewSessionConfig(session)
 

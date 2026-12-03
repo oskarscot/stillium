@@ -49,3 +49,19 @@ type HytaleProfile struct {
 	Entitlements []string  `json:"entitlements"`
 	CreatedAt    time.Time `json:"createdAt"`
 }
+
+type NewSessionRequest struct {
+	UUID string `json:"uuid"`
+}
+
+type NewSessionResponse struct {
+	ExpiresAt     time.Time `json:"expiresAt"`
+	IdentityToken string    `json:"identityToken"`
+	SessionToken  string    `json:"sessionToken"`
+}
+
+type ServerSessionConfig struct {
+	Audience      string
+	IdentityToken string
+	SessionToken  string
+}

@@ -8,7 +8,8 @@ import (
 )
 
 type Stillium struct {
-	logger *zerolog.Logger
+	logger        *zerolog.Logger
+	serverSession *auth.ServerSessionConfig
 }
 
 func NewApplication(logger *zerolog.Logger) *Stillium {
@@ -20,9 +21,11 @@ func NewApplication(logger *zerolog.Logger) *Stillium {
 func (s *Stillium) Run() error {
 	ctx := context.Background()
 
-	if err := auth.AuthenticateServer(ctx); err != nil {
-		s.logger.Fatal().Err(err).Msg("unable to authenticate stillium against hytale")
+	cfg, err := auth.AuthenticateServer(ctx)
+	if err != nil {
+		return err
 	}
+	s.serverSession = cfg
 
 	return nil
 }

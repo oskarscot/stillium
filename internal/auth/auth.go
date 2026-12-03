@@ -19,6 +19,7 @@ const (
 	HytaleDeviceAuth  string = "https://oauth.accounts.hytale.com/oauth2/device/auth"
 	HytaleAuthToken   string = "https://oauth.accounts.hytale.com/oauth2/token"
 	HytaleGetProfiles string = "https://account-data.hytale.com/my-account/get-profiles"
+	HytaleNewSession  string = "https://sessions.hytale.com/game-session/new"
 )
 
 var (
@@ -32,17 +33,16 @@ var (
 	}).With().Timestamp().Logger()
 )
 
-func AuthenticateServer(ctx context.Context) error {
+func AuthenticateServer(ctx context.Context) (*ServerSessionConfig, error) {
 	login, err := LoadPersistedLogin()
 	if err != nil {
 		return authorizeDevice(ctx)
 	}
 
-	refreshToken(ctx, login)
-	return nil
+	return refreshToken(ctx, login)
 }
 
-func refreshToken(ctx context.Context, s PersistedServerSession) error {
+func refreshToken(ctx context.Context, s PersistedServerSession) (*ServerSessionConfig, error) {
 	form := url.Values{}
 	form.Set("client_id", "hytale-server")
 	form.Set("grant_type", "refresh_token")
@@ -59,17 +59,22 @@ func refreshToken(ctx context.Context, s PersistedServerSession) error {
 
 	response, err := hytaleHTTPClient.Do(request)
 	if err != nil {
-		return fmt.Errorf("failed to refresh token: %w", err)
+		return nil, fmt.Errorf("failed to refresh token: %w", err)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("refresh token returned %v", response.StatusCode)
+		return nil, fmt.Errorf("refresh token returned %v", response.StatusCode)
 	}
 
 	var reply DeviceAuthTokenExchangeResponse
 	if err := json.NewDecoder(response.Body).Decode(&reply); err != nil {
-		return fmt.Errorf("failed to parse token refresh reply: %w", err)
+		return nil, fmt.Errorf("failed to parse token refresh reply: %w", err)
+	}
+
+	session, err := CreateNewSession(ctx, reply.AccessToken, s.Profile)
+	if err != nil {
+		return nil, err
 	}
 
 	SaveServerSession(PersistedServerSession{
@@ -77,10 +82,12 @@ func refreshToken(ctx context.Context, s PersistedServerSession) error {
 		Profile:      s.Profile,
 	})
 
-	return nil
+	config := NewSessionConfig(session)
+
+	return config, nil
 }
 
-func authorizeDevice(ctx context.Context) error {
+func authorizeDevice(ctx context.Context) (*ServerSessionConfig, error) {
 	form := url.Values{}
 	form.Set("client_id", "hytale-server")
 	form.Set("scope", "openid offline auth:server")
@@ -96,29 +103,29 @@ func authorizeDevice(ctx context.Context) error {
 
 	response, err := hytaleHTTPClient.Do(request)
 	if err != nil {
-		return fmt.Errorf("unable to make auth request: %w", err)
+		return nil, fmt.Errorf("unable to make auth request: %w", err)
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("device auth returned %v", response.StatusCode)
+		return nil, fmt.Errorf("device auth returned %v", response.StatusCode)
 	}
 
 	var body DeviceAuthResponse
 	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
-		return fmt.Errorf("decode device auth response: %w", err)
+		return nil, fmt.Errorf("decode device auth response: %w", err)
 	}
 
 	authResponse, err := exchangeDeviceCode(ctx, body)
 	if err != nil {
-		return fmt.Errorf("failed to exchange device code for auth token: %w", err)
+		return nil, fmt.Errorf("failed to exchange device code for auth token: %w", err)
 	}
 
 	logger.Info().Msg("authenticated successfully!")
 
 	profileResponse, err := retrieveProfiles(ctx, authResponse.AccessToken)
 	if err != nil {
-		return fmt.Errorf("failed to retrieve profiles: %w", err)
+		return nil, fmt.Errorf("failed to retrieve profiles: %w", err)
 	}
 
 	selected, err := selectProfile(profileResponse.Profiles)
@@ -127,10 +134,17 @@ func authorizeDevice(ctx context.Context) error {
 		RefreshToken: authResponse.RefreshToken,
 		Profile:      selected.UUID,
 	}); err != nil {
-		return fmt.Errorf("unable to save server session: %w", err)
+		return nil, fmt.Errorf("unable to save server session: %w", err)
 	}
 
-	return nil
+	session, err := CreateNewSession(ctx, authResponse.AccessToken, selected.UUID)
+	if err != nil {
+		return nil, err
+	}
+
+	config := NewSessionConfig(session)
+
+	return config, nil
 }
 
 func exchangeDeviceCode(ctx context.Context, r DeviceAuthResponse) (DeviceAuthTokenExchangeResponse, error) {

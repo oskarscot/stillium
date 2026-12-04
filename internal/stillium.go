@@ -43,7 +43,7 @@ func (s *Stillium) Run() error {
 		}
 	}()
 
-	server := server.NewServer(&s.Config.Server)
+	server := server.NewServer(&s.Config.Server, cfg)
 
 	go func() {
 		if err := server.ListenAndServe(ctx); err != nil && ctx.Err() == nil {

@@ -52,11 +52,14 @@ func NewSelfSignedCertificate() (HytaleCertificate, error) {
 		return HytaleCertificate{}, fmt.Errorf("parse generated certificate: %w", err)
 	}
 
-	digest := sha256.Sum256(cert.Raw)
-
 	return HytaleCertificate{
 		Certificate: cert,
 		KeyPair:     pk,
-		Fingerprint: base64.RawURLEncoding.EncodeToString(digest[:]),
+		Fingerprint: CertificateFingerprint(cert),
 	}, nil
+}
+
+func CertificateFingerprint(cert *x509.Certificate) string {
+	digest := sha256.Sum256(cert.Raw)
+	return base64.RawURLEncoding.EncodeToString(digest[:])
 }

@@ -1,6 +1,9 @@
 package auth
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 // Represents the json response returned by the /oauth2/device/auth endpoint of the Hytale oauth endpoint
 type DeviceAuthResponse struct {
@@ -61,10 +64,9 @@ type SessionResponse struct {
 }
 
 type ServerSessionConfig struct {
-	ExpiresAt     time.Time
-	Audience      string
-	IdentityToken string
-	SessionToken  string
+	audience string
+	mu       sync.RWMutex
+	session  SessionResponse
 }
 
 type SessionJwksResponse struct {

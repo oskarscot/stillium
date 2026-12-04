@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	playerauth "github.com/oskarscot/stillium/internal/auth"
 	"github.com/oskarscot/stillium/internal/config"
 	"github.com/oskarscot/stillium/internal/packet"
 	"github.com/oskarscot/stillium/internal/packet/auth"
@@ -17,6 +18,13 @@ import (
 	"github.com/oskarscot/stillium/internal/util"
 	"github.com/quic-go/quic-go"
 	"github.com/rs/zerolog"
+)
+
+const (
+	Crc         int = 3908406161
+	BuildNumber int = 258
+
+	loginTimeout = 30 * time.Second
 )
 
 var (
@@ -30,15 +38,11 @@ type Server struct {
 	logger         *zerolog.Logger
 	cfg            config.ServerConfig
 	packetRegistry *packet.Registry
+	session        *playerauth.ServerSessionConfig
+	playerAuth     *playerauth.PlayerAuthenticator
 }
 
-type clientConn struct {
-	conn    *quic.Conn
-	stream  *quic.Stream
-	handler func(ctx context.Context, p packet.Packet) error
-}
-
-func NewServer(cfg *config.ServerConfig) *Server {
+func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig) *Server {
 	registry := packet.NewRegistry()
 	registry.RegisterPacket(auth.ConnectID, auth.ConnectMinSize, auth.ConnectMaxSize, (&auth.Connect{}).Deserialize)
 	registry.RegisterPacket(auth.AuthTokenID, auth.TokenPacketMinSize, auth.AuthTokenMaxSize, (&auth.AuthToken{}).Deserialize)
@@ -49,6 +53,8 @@ func NewServer(cfg *config.ServerConfig) *Server {
 		logger:         &logger,
 		cfg:            *cfg,
 		packetRegistry: registry,
+		session:        session,
+		playerAuth:     playerauth.NewPlayerAuthenticator(),
 	}
 }
 
@@ -82,7 +88,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		}
 
 		go func() {
-			if err := s.handleConnection(ctx, conn); err != nil && ctx.Err() == nil {
+			if err := s.handleConnection(ctx, conn, cert.Fingerprint); err != nil && ctx.Err() == nil {
 				var closeErr *quic.ApplicationError
 				if errors.As(err, &closeErr) && closeErr.Remote && closeErr.ErrorCode == 0 {
 					s.logger.Trace().Msg(fmt.Sprintf("client closed the connection: %v", conn.RemoteAddr()))
@@ -94,19 +100,36 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	}
 }
 
-func (s *Server) handleConnection(ctx context.Context, conn *quic.Conn) error {
-	defer conn.CloseWithError(0, "connection test complete")
+func (s *Server) handleConnection(ctx context.Context, conn *quic.Conn, serverFingerprint string) error {
+	defer conn.CloseWithError(0, "")
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stopPeerClose := context.AfterFunc(conn.Context(), cancel)
+	defer stopPeerClose()
+
+	authCtx, cancelAuth := context.WithTimeout(ctx, loginTimeout)
+	defer cancelAuth()
 
 	s.logger.Trace().Msg(fmt.Sprintf("starting new connection from %v", conn.RemoteAddr()))
 
-	stream, err := conn.AcceptStream(ctx)
+	stream, err := conn.AcceptStream(authCtx)
 	if err != nil {
 		return err
 	}
 
 	fmt.Printf("client opened stream %v\n", stream.StreamID())
 
-	client := &clientConn{conn: conn, stream: stream}
+	deadline, _ := authCtx.Deadline()
+	if err := stream.SetDeadline(deadline); err != nil {
+		return fmt.Errorf("set authentication deadline: %w", err)
+	}
+	client := &clientConn{
+		conn:              conn,
+		stream:            stream,
+		server:            s,
+		serverFingerprint: serverFingerprint,
+	}
 	client.handler = client.HandshakeHandler
 
 	for {
@@ -143,8 +166,18 @@ func (s *Server) handleConnection(ctx context.Context, conn *quic.Conn) error {
 			s.logger.Trace().Uint8("reason", uint8(disconnect.Reason)).Uint8("type", uint8(disconnect.Type)).Msg("client disconnected")
 			return nil
 		}
-		if err := client.handler(ctx, decoded); err != nil {
+		handlerCtx := ctx
+		if !client.authenticated {
+			handlerCtx = authCtx
+		}
+		if err := client.handler(handlerCtx, decoded); err != nil {
 			return err
+		}
+		if conn.Context().Err() != nil {
+			return nil
+		}
+		if client.authenticated {
+			cancelAuth()
 		}
 	}
 }

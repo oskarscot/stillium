@@ -22,10 +22,7 @@ const (
 	ClientTypeEditor
 )
 
-type HostAddress struct {
-	Host string
-	Port uint16
-}
+type HostAddress = packet.HostAddress
 
 type Connect struct {
 	Crc            uint32
@@ -71,8 +68,7 @@ func (p *Connect) Serialize() ([]byte, error) {
 	}
 	w.Field(42, 2, p.ReferralSource != nil)
 	if p.ReferralSource != nil {
-		w.Data = binary.LittleEndian.AppendUint16(w.Data, p.ReferralSource.Port)
-		if err := w.String(p.ReferralSource.Host, 256, "ReferralSource.Host"); err != nil {
+		if err := w.HostAddress(p.ReferralSource, "ReferralSource"); err != nil {
 			return nil, err
 		}
 	}
@@ -121,15 +117,10 @@ func (*Connect) Deserialize(payload []byte) (packet.Packet, error) {
 		return nil, err
 	}
 	if present {
-		port, err := r.Take(2, "ReferralSource.Port")
+		p.ReferralSource, err = r.HostAddress("ReferralSource")
 		if err != nil {
 			return nil, err
 		}
-		host, err := r.String(256, "ReferralSource.Host")
-		if err != nil {
-			return nil, err
-		}
-		p.ReferralSource = &HostAddress{Host: host, Port: binary.LittleEndian.Uint16(port)}
 	}
 	if err := r.Finish(); err != nil {
 		return nil, err

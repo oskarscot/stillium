@@ -32,7 +32,7 @@ type clientConn struct {
 	handler           func(ctx context.Context, p packet.Packet) error
 	server            *Server
 	serverFingerprint string
-	identity          auth.PlayerIdentity
+	pendingIdentity   auth.PlayerIdentity
 	authenticated     bool
 }
 

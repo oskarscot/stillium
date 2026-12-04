@@ -39,7 +39,7 @@ func (c *clientConn) beginAuthentication(ctx context.Context, connect *auth.Conn
 		return fmt.Errorf("send AuthGrant: %w", err)
 	}
 
-	c.identity = identity
+	c.pendingIdentity = identity
 	c.handler = c.AuthenticationHandler
 	return nil
 }
@@ -61,7 +61,7 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 		return c.rejectAuthentication("invalidAccessToken", fmt.Errorf("missing QUIC peer certificate"))
 	}
 	peerFingerprint := util.CertificateFingerprint(peerCertificates[0])
-	if err := c.server.playerAuth.ValidateAccessToken(ctx, *token.AccessToken, c.server.session.Audience(), peerFingerprint, c.identity); err != nil {
+	if err := c.server.playerAuth.ValidateAccessToken(ctx, *token.AccessToken, c.server.session.Audience(), peerFingerprint, c.pendingIdentity); err != nil {
 		return c.rejectAuthentication("invalidAccessToken", err)
 	}
 
@@ -80,17 +80,15 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 	if err := c.stream.SetDeadline(time.Time{}); err != nil {
 		return fmt.Errorf("clear authentication deadline: %w", err)
 	}
-	c.authenticated = true
-	c.handler = c.postAuthenticationHandler
-	logger.Info().Str("username", c.identity.Username).Str("uuid", c.identity.UUID).Msg("player authentication complete")
-	return nil
+	authenticatedPlayer := &player{
+		clientConn:     c,
+		PlayerIdentity: c.pendingIdentity,
+	}
+	c.pendingIdentity = playerauth.PlayerIdentity{}
+	return authenticatedPlayer.beginSetup()
 }
 
 func (c *clientConn) rejectAuthentication(reason string, err error) error {
 	logger.Debug().Str("reason", reason).Err(err).Msg("player authentication rejected")
 	return c.Disconnect(message.Translation("client.general.disconnect."+reason), DisconnectAuthFailed)
-}
-
-func (c *clientConn) postAuthenticationHandler(_ context.Context, p packet.Packet) error {
-	return fmt.Errorf("unexpected packet %T while waiting for player setup", p)
 }

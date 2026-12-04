@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/binary"
@@ -15,6 +16,7 @@ import (
 	"github.com/oskarscot/stillium/internal/packet"
 	"github.com/oskarscot/stillium/internal/packet/auth"
 	"github.com/oskarscot/stillium/internal/packet/connection"
+	"github.com/oskarscot/stillium/internal/packet/setup"
 	"github.com/oskarscot/stillium/internal/util"
 	"github.com/quic-go/quic-go"
 	"github.com/rs/zerolog"
@@ -25,6 +27,9 @@ const (
 	BuildNumber int = 258
 
 	loginTimeout = 30 * time.Second
+
+	// Bound memory use for incoming compressed asset lists.
+	requestAssetsLimit = 32 << 20
 )
 
 var (
@@ -48,6 +53,11 @@ func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig
 	registry.RegisterPacket(auth.AuthTokenID, auth.TokenPacketMinSize, auth.AuthTokenMaxSize, (&auth.AuthToken{}).Deserialize)
 	registry.RegisterPacket(auth.PasswordResponseID, auth.PasswordResponseMinSize, auth.PasswordResponseMaxSize, (&auth.PasswordResponse{}).Deserialize)
 	registry.RegisterPacket(connection.ClientDisconnectID, connection.ClientDisconnectSize, connection.ClientDisconnectSize, (&connection.ClientDisconnect{}).Deserialize)
+	registry.RegisterPacket(setup.RequestAssetsID, setup.RequestAssetsMinSize, requestAssetsLimit, func(payload []byte) (packet.Packet, error) {
+		return setup.DecodeRequestAssets(payload, requestAssetsLimit)
+	})
+	registry.RegisterPacket(setup.ViewRadiusID, setup.ViewRadiusSize, setup.ViewRadiusSize, (&setup.ViewRadius{}).Deserialize)
+	registry.RegisterPacket(setup.SetupFinalizeID, setup.SetupFinalizeSize, setup.SetupFinalizeSize, (&setup.SetupFinalize{}).Deserialize)
 
 	return &Server{
 		logger:         &logger,
@@ -148,16 +158,22 @@ func (s *Server) handleConnection(ctx context.Context, conn *quic.Conn, serverFi
 			return fmt.Errorf("packet cannot be handled: %w", err)
 		}
 
+		if !client.authenticated {
+			switch packetID {
+			case setup.RequestAssetsID, setup.ViewRadiusID, setup.SetupFinalizeID:
+				return fmt.Errorf("received setup packet %d before authentication", packetID)
+			}
+		}
 		if payloadLength < uint32(definition.MinSize) || payloadLength > uint32(definition.MaxSize) {
 			return fmt.Errorf("invalid size for packet: %d", packetID)
 		}
 
-		payload := make([]byte, payloadLength)
-		if _, err := io.ReadFull(stream, payload); err != nil {
+		var payload bytes.Buffer
+		if _, err := io.CopyN(&payload, stream, int64(payloadLength)); err != nil {
 			return fmt.Errorf("read payload: %w", err)
 		}
 
-		decoded, err := definition.Decoder(payload)
+		decoded, err := definition.Decoder(payload.Bytes())
 		if err != nil {
 			return fmt.Errorf("failed to decode packet %d: %w", packetID, err)
 		}

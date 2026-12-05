@@ -2,17 +2,17 @@ package message
 
 import "strings"
 
-// Text creates a message containing literal text.
+// creates a message containing literal text
 func Text(value string) FormattedMessage {
 	return FormattedMessage{RawText: &value}
 }
 
-// Translation creates a message referencing a client translation key.
+// creates a message referencing a client translation key
 func Translation(key string) FormattedMessage {
 	return FormattedMessage{MessageID: &key}
 }
 
-// Builder composes a FormattedMessage. Its zero value is ready to use.
+// composes a FormattedMessage. Its zero value is ready to use
 type Builder struct {
 	message FormattedMessage
 }
@@ -33,7 +33,7 @@ func (b *Builder) Translation(key string) *Builder {
 	return b
 }
 
-// Append adds child messages in display order.
+// adds child messages in display order
 func (b *Builder) Append(children ...FormattedMessage) *Builder {
 	for _, child := range children {
 		b.message.Children = append(b.message.Children, cloneMessage(&child))
@@ -53,7 +53,7 @@ func (b *Builder) AppendBuilder(configure func(*Builder)) *Builder {
 	return b.Append(child.message)
 }
 
-// Param sets a scalar translation parameter, replacing any message parameter under the same name.
+// sets a scalar translation parameter, replacing any message parameter under the same name
 func (b *Builder) Param(name string, value ParamValue) *Builder {
 	if b.message.Params == nil {
 		b.message.Params = make(map[string]ParamValue)
@@ -83,7 +83,7 @@ func (b *Builder) LongParam(name string, value int64) *Builder {
 	return b.Param(name, LongParamValue(value))
 }
 
-// MessageParam sets a formatted translation parameter, replacing any scalar parameter under the same name.
+// sets a formatted translation parameter, replacing any scalar parameter under the same name
 func (b *Builder) MessageParam(name string, value FormattedMessage) *Builder {
 	if b.message.MessageParams == nil {
 		b.message.MessageParams = make(map[string]*FormattedMessage)
@@ -138,18 +138,18 @@ func (b *Builder) Image(path string, width, height int32) *Builder {
 	return b
 }
 
-// Build returns an independent snapshot of the builder's message.
+// returns an independent snapshot of the builder's message
 func (b *Builder) Build() FormattedMessage {
 	return *cloneMessage(&b.message)
 }
 
-// ToBuilder starts a builder from an independent copy of m.
+// starts a builder from an independent copy of m
 func (m FormattedMessage) ToBuilder() *Builder {
 	return &Builder{message: *cloneMessage(&m)}
 }
 
-// PlainText returns the text of the node and its children in display order.
-// It uses translation keys as a fallback and leaves parameter substitution to the client.
+// returns the text of the node and its children in display order
+// it uses translation keys as a fallback and leaves parameter substitution to the client
 func (m FormattedMessage) PlainText() string {
 	var text strings.Builder
 	appendPlainText(&text, &m, make(map[*FormattedMessage]bool))

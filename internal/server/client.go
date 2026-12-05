@@ -56,6 +56,10 @@ func (c *clientConn) Disconnect(msg message.FormattedMessage, cause DisconnectEr
 	}
 }
 func (c *clientConn) writePacket(p packet.Packet) error {
+	return writePacketTo(c.stream, p)
+}
+
+func writePacketTo(stream io.Writer, p packet.Packet) error {
 	payload, err := p.Serialize()
 	if err != nil {
 		return err
@@ -66,7 +70,7 @@ func (c *clientConn) writePacket(p packet.Packet) error {
 	binary.LittleEndian.PutUint32(frame[4:8], p.ID())
 	copy(frame[8:], payload)
 
-	n, err := c.stream.Write(frame)
+	n, err := stream.Write(frame)
 	if err != nil {
 		return err
 	}

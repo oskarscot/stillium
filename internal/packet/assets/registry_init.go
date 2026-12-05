@@ -32,67 +32,75 @@ func (p emptyRegistryInit) Deserialize(payload []byte) (packet.Packet, error) {
 	return p, nil
 }
 
-// EmptyInitPackets returns the registry initialization packets required by build 258.
+// returns the registry initialization packets required by build 258
 func EmptyInitPackets() []packet.Packet {
 	initType := byte(UpdateInit)
 
 	// presence byte marks an explicit empty collection and the trailing varint is its count
 	collection := []byte{1, initType, 0}
 	required := []byte{initType, 0}
-	indexed := []byte{1, initType, 0, 0, 0, 0, 0}             // MaxId is a little-endian int32
-	indexedWithFlags := []byte{1, initType, 0, 0, 0, 0, 0, 0} // The flags byte follows MaxId
+	indexed := []byte{1, initType, 0, 0, 0, 0, 0}             // the MaxId field is a little-endian int32
+	indexedWithFlags := []byte{1, initType, 0, 0, 0, 0, 0, 0} // the flags byte follows MaxId
 
 	// collection offset is zero and the absent removal list has offset -1
 	collectionWithRemovals := []byte{1, initType, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0}
 	collectionWithRemovalsAndFlags := []byte{1, initType, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0}
 
 	return []packet.Packet{
-		emptyRegistryInit{id: 40, raw: indexedWithFlags},               // UpdateBlockTypes
-		emptyRegistryInit{id: 41, raw: indexed},                        // UpdateBlockHitboxes
-		emptyRegistryInit{id: 42, raw: indexed},                        // UpdateBlockSoundSets
-		emptyRegistryInit{id: 43, raw: indexed},                        // UpdateItemSoundSets
-		emptyRegistryInit{id: 44, raw: collection},                     // UpdateBlockParticleSets
-		emptyRegistryInit{id: 45, raw: required},                       // UpdateBlockBreakingDecals
-		emptyRegistryInit{id: 46, raw: collection},                     // UpdateBlockSets
-		emptyRegistryInit{id: 47, raw: indexed},                        // UpdateWeathers
-		emptyRegistryInit{id: 48, raw: collection},                     // UpdateTrails
-		emptyRegistryInit{id: 49, raw: collectionWithRemovals},         // UpdateParticleSystems
-		emptyRegistryInit{id: 50, raw: collectionWithRemovals},         // UpdateParticleSpawners
-		emptyRegistryInit{id: 51, raw: indexed},                        // UpdateEntityEffects
-		emptyRegistryInit{id: 52, raw: collection},                     // UpdateItemPlayerAnimations
-		emptyRegistryInit{id: 53, raw: indexed},                        // UpdateModelvfxs
-		emptyRegistryInit{id: 54, raw: collectionWithRemovalsAndFlags}, // UpdateItems
-		emptyRegistryInit{id: 55, raw: indexed},                        // UpdateItemQualities
-		emptyRegistryInit{id: 56, raw: collection},                     // UpdateItemCategories
-		emptyRegistryInit{id: 57, raw: indexed},                        // UpdateItemReticles
-		emptyRegistryInit{id: 58, raw: collection},                     // UpdateFieldcraftCategories
-		emptyRegistryInit{id: 59, raw: collection},                     // UpdateResourceTypes
-		emptyRegistryInit{id: 60, raw: collectionWithRemovals},         // UpdateRecipes
-		emptyRegistryInit{id: 61, raw: indexedWithFlags},               // UpdateEnvironments
-		emptyRegistryInit{id: 62, raw: indexed},                        // UpdateAmbienceFX
-		emptyRegistryInit{id: 63, raw: indexed},                        // UpdateFluidFX
+		emptyRegistryInit{id: 40, raw: indexedWithFlags},               // packet UpdateBlockTypes
+		emptyRegistryInit{id: 41, raw: indexed},                        // packet UpdateBlockHitboxes
+		emptyRegistryInit{id: 42, raw: indexed},                        // packet UpdateBlockSoundSets
+		emptyRegistryInit{id: 43, raw: indexed},                        // packet UpdateItemSoundSets
+		emptyRegistryInit{id: 44, raw: collection},                     // packet UpdateBlockParticleSets
+		emptyRegistryInit{id: 45, raw: required},                       // packet UpdateBlockBreakingDecals
+		emptyRegistryInit{id: 46, raw: collection},                     // packet UpdateBlockSets
+		emptyRegistryInit{id: 47, raw: indexed},                        // packet UpdateWeathers
+		emptyRegistryInit{id: 48, raw: collection},                     // packet UpdateTrails
+		emptyRegistryInit{id: 49, raw: collectionWithRemovals},         // packet UpdateParticleSystems
+		emptyRegistryInit{id: 50, raw: collectionWithRemovals},         // packet UpdateParticleSpawners
+		emptyRegistryInit{id: 51, raw: indexed},                        // packet UpdateEntityEffects
+		emptyRegistryInit{id: 52, raw: collection},                     // packet UpdateItemPlayerAnimations
+		emptyRegistryInit{id: 53, raw: indexed},                        // packet UpdateModelvfxs
+		emptyRegistryInit{id: 54, raw: collectionWithRemovalsAndFlags}, // packet UpdateItems
+		emptyRegistryInit{id: 55, raw: indexed},                        // packet UpdateItemQualities
+		emptyRegistryInit{id: 56, raw: collection},                     // packet UpdateItemCategories
+		emptyRegistryInit{id: 57, raw: indexed},                        // packet UpdateItemReticles
+		emptyRegistryInit{id: 58, raw: collection},                     // packet UpdateFieldcraftCategories
+		emptyRegistryInit{id: 59, raw: collection},                     // packet UpdateResourceTypes
+		emptyRegistryInit{id: 60, raw: collectionWithRemovals},         // packet UpdateRecipes
+		emptyRegistryInit{id: 61, raw: indexedWithFlags},               // packet UpdateEnvironments
+		emptyRegistryInit{id: 62, raw: indexed},                        // packet UpdateAmbienceFX
+		emptyRegistryInit{id: 63, raw: indexed},                        // packet UpdateFluidFX
 		&UpdateTranslations{Type: UpdateInit, Translations: map[string]string{}},
-		emptyRegistryInit{id: 65, raw: indexed},    // UpdateSoundEvents
-		emptyRegistryInit{id: 66, raw: indexed},    // UpdateInteractions
-		emptyRegistryInit{id: 67, raw: indexed},    // UpdateRootInteractions
-		emptyRegistryInit{id: 68, raw: collection}, // UpdateUnarmedInteractions
-		emptyRegistryInit{id: 72, raw: indexed},    // UpdateEntityStatTypes
-		emptyRegistryInit{id: 73, raw: indexed},    // UpdateEntityUIComponents
-		emptyRegistryInit{id: 74, raw: indexed},    // UpdateHitboxCollisionConfig
-		emptyRegistryInit{id: 75, raw: indexed},    // UpdateRepulsionConfig
-		emptyRegistryInit{id: 79, raw: indexed},    // UpdateSoundSets
-		emptyRegistryInit{id: 80, raw: indexed},    // UpdateAudioCategories
-		emptyRegistryInit{id: 81, raw: indexed},    // UpdateReverbEffects
-		emptyRegistryInit{id: 82, raw: indexed},    // UpdateEqualizerEffects
-		emptyRegistryInit{id: 83, raw: indexed},    // UpdateFluids
-		emptyRegistryInit{id: 84, raw: indexed},    // UpdateTagPatterns
-		emptyRegistryInit{id: 87, raw: indexed},    // UpdatePhysicalMaterials
-		emptyRegistryInit{id: 88, raw: indexed},    // UpdateMusicContainers
-		emptyRegistryInit{id: 89, raw: indexed},    // UpdateAudioStates
-		emptyRegistryInit{id: 90, raw: collection}, // UpdateConnectedBlockRuleSets
-		emptyRegistryInit{id: 91, raw: indexed},    // UpdateMusicTransitions
-		emptyRegistryInit{id: 92, raw: indexed},    // UpdateStingers
-		emptyRegistryInit{id: 93, raw: indexed},    // UpdateBeamConfigs
-		emptyRegistryInit{id: 94, raw: indexed},    // UpdateAbilityKeywords
+		emptyRegistryInit{id: 65, raw: indexed},    // packet UpdateSoundEvents
+		emptyRegistryInit{id: 66, raw: indexed},    // packet UpdateInteractions
+		emptyRegistryInit{id: 67, raw: indexed},    // packet UpdateRootInteractions
+		emptyRegistryInit{id: 68, raw: collection}, // packet UpdateUnarmedInteractions
+		emptyRegistryInit{id: 72, raw: indexed},    // packet UpdateEntityStatTypes
+		emptyRegistryInit{id: 73, raw: indexed},    // packet UpdateEntityUIComponents
+		emptyRegistryInit{id: 74, raw: indexed},    // packet UpdateHitboxCollisionConfig
+		emptyRegistryInit{id: 75, raw: indexed},    // packet UpdateRepulsionConfig
+		emptyRegistryInit{id: 79, raw: indexed},    // packet UpdateSoundSets
+		emptyRegistryInit{id: 80, raw: indexed},    // packet UpdateAudioCategories
+		emptyRegistryInit{id: 81, raw: indexed},    // packet UpdateReverbEffects
+		emptyRegistryInit{id: 82, raw: indexed},    // packet UpdateEqualizerEffects
+		emptyRegistryInit{id: 83, raw: indexed},    // packet UpdateFluids
+		emptyRegistryInit{id: 84, raw: indexed},    // packet UpdateTagPatterns
+		emptyRegistryInit{id: 87, raw: indexed},    // packet UpdatePhysicalMaterials
+		emptyRegistryInit{id: 88, raw: indexed},    // packet UpdateMusicContainers
+		emptyRegistryInit{id: 89, raw: indexed},    // packet UpdateAudioStates
+		emptyRegistryInit{id: 90, raw: collection}, // packet UpdateConnectedBlockRuleSets
+		emptyRegistryInit{id: 91, raw: indexed},    // packet UpdateMusicTransitions
+		emptyRegistryInit{id: 92, raw: indexed},    // packet UpdateStingers
+		emptyRegistryInit{id: 93, raw: indexed},    // packet UpdateBeamConfigs
+		emptyRegistryInit{id: 94, raw: indexed},    // packet UpdateAbilityKeywords
 	}
+}
+
+func registryPacket(id uint32, raw []byte) (packet.Raw, error) {
+	payload, err := wire.Compress(raw, 1677721600)
+	if err != nil {
+		return packet.Raw{}, fmt.Errorf("compress asset registry %d: %w", id, err)
+	}
+	return packet.Raw{PacketID: id, Payload: payload}, nil
 }

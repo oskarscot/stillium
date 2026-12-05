@@ -10,7 +10,7 @@ import (
 
 const (
 	assetHashSize    = 64
-	assetMinSize     = assetHashSize + 1 // The name length VarInt is required.
+	assetMinSize     = assetHashSize + 1 // the name length VarInt is required
 	maxAssetNameSize = 512
 )
 

@@ -17,6 +17,7 @@ import (
 	"github.com/oskarscot/stillium/internal/packet/auth"
 	"github.com/oskarscot/stillium/internal/packet/connection"
 	"github.com/oskarscot/stillium/internal/packet/setup"
+	"github.com/oskarscot/stillium/internal/packet/world"
 	"github.com/oskarscot/stillium/internal/util"
 	"github.com/quic-go/quic-go"
 	"github.com/rs/zerolog"
@@ -28,7 +29,7 @@ const (
 
 	loginTimeout = 30 * time.Second
 
-	// Bound memory use for incoming compressed asset lists.
+	// bound memory use for incoming compressed asset lists
 	requestAssetsLimit = 32 << 20
 )
 
@@ -43,6 +44,8 @@ type Server struct {
 	logger         *zerolog.Logger
 	cfg            config.ServerConfig
 	packetRegistry *packet.Registry
+	commonAssets   *commonAssetArchive
+	worldTemplate  *worldTemplate
 	session        *playerauth.ServerSessionConfig
 	playerAuth     *playerauth.PlayerAuthenticator
 }
@@ -59,6 +62,16 @@ func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig
 	registry.RegisterPacket(setup.ViewRadiusID, setup.ViewRadiusSize, setup.ViewRadiusSize, (&setup.ViewRadius{}).Deserialize)
 	registry.RegisterPacket(setup.SetupFinalizeID, setup.SetupFinalizeSize, setup.SetupFinalizeSize, (&setup.SetupFinalize{}).Deserialize)
 
+	registry.RegisterPacket(world.ClientReadyID, world.ClientReadySize, world.ClientReadySize, (&world.ClientReady{}).Deserialize)
+	registry.RegisterPacket(world.ClientMovementID, world.ClientMovementSize, world.ClientMovementSize, (&world.ClientMovement{}).Deserialize)
+	registry.RegisterPacket(world.RequestNoClipID, world.RequestNoClipSize, world.RequestNoClipSize, (packet.Raw{PacketID: world.RequestNoClipID}).Deserialize)
+	registry.RegisterPacket(116, 14, 14, (packet.Raw{PacketID: 116}).Deserialize) // packet SyncPlayerPreferences
+	registry.RegisterPacket(world.SetActiveSlotID, 8, 8, (packet.Raw{PacketID: world.SetActiveSlotID}).Deserialize)
+	registry.RegisterPacket(204, 1, 1, (packet.Raw{PacketID: 204}).Deserialize)    // packet ClientOpenWindow
+	registry.RegisterPacket(202, 4, 4, (packet.Raw{PacketID: 202}).Deserialize)    // packet CloseWindow
+	registry.RegisterPacket(211, 1, 1026, (packet.Raw{PacketID: 211}).Deserialize) // packet ChatMessage
+	registry.RegisterPacket(243, 1, 1, (packet.Raw{PacketID: 243}).Deserialize)    // packet UpdateWorldMapVisible
+
 	return &Server{
 		logger:         &logger,
 		cfg:            *cfg,
@@ -69,6 +82,22 @@ func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig
 }
 
 func (s *Server) ListenAndServe(ctx context.Context) error {
+	s.logger.Info().Msg("indexing Assets.zip")
+	commonAssets, err := openCommonAssets("Assets.zip")
+	if err != nil {
+		return err
+	}
+	defer commonAssets.Close()
+	s.commonAssets = commonAssets
+	s.logger.Info().Int("files", len(commonAssets.files)).Msg("common assets indexed")
+
+	template, err := loadWorldTemplate(s.cfg.World, commonAssets)
+	if err != nil {
+		return err
+	}
+	s.worldTemplate = template
+	s.logger.Info().Str("prefab", s.cfg.World.Prefab).Msg("world prefab loaded")
+
 	cert, err := util.NewSelfSignedCertificate()
 	if err != nil {
 		return err

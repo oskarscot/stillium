@@ -1,4 +1,4 @@
-// Package wire handles the offsets and length prefixes used by Hytale payloads.
+// package wire handles the offsets and length prefixes used by Hytale payloads
 package wire
 
 import (
@@ -20,8 +20,8 @@ func NewReader(data []byte, start int) (*Reader, error) {
 	return &Reader{Data: data, Pos: start, start: start}, nil
 }
 
-// Field validates a slot against the position reached in field order.
-// A negative bit means a required field.
+// validates a slot against the position reached in field order
+// a negative bit means a required field
 func (r *Reader) Field(slot, bit int, name string) (bool, error) {
 	present := bit < 0 || r.Data[bit/8]&(1<<uint(bit%8)) != 0
 	expected := int32(-1)
@@ -104,7 +104,7 @@ func NewWriter(start int) *Writer {
 	return AppendWriter(nil, start)
 }
 
-// AppendWriter reserves a fixed block after an existing payload prefix.
+// reserves a fixed block after an existing payload prefix
 func AppendWriter(data []byte, size int) *Writer {
 	base := len(data)
 	return &Writer{Data: append(data, make([]byte, size)...), start: base + size, base: base}

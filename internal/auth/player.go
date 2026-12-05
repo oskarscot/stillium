@@ -21,7 +21,7 @@ const (
 	EditorScope = "hytale:editor"
 )
 
-// PlayerAuthenticator shares the Session Service client and signing keys across connections.
+// the player authenticator shares the Session Service client and signing keys across connections
 type PlayerAuthenticator struct {
 	client *http.Client
 

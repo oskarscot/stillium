@@ -30,7 +30,7 @@ func (*RequestAssets) Deserialize(payload []byte) (packet.Packet, error) {
 	return DecodeRequestAssets(payload, RequestAssetsMaxSize)
 }
 
-// DecodeRequestAssets limits both the compressed and uncompressed payload sizes.
+// limits both the compressed and uncompressed payload sizes
 func DecodeRequestAssets(payload []byte, maxSize int) (packet.Packet, error) {
 	if maxSize < RequestAssetsMinSize || maxSize > RequestAssetsMaxSize {
 		return nil, fmt.Errorf("invalid RequestAssets size limit: %d", maxSize)

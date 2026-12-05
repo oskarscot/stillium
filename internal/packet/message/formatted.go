@@ -46,7 +46,7 @@ func boolByte(value bool) byte {
 	return 0
 }
 
-// AppendTo appends this message's wire representation to a packet payload.
+// appends this message's wire representation to a packet payload
 func (m *FormattedMessage) AppendTo(dst []byte) ([]byte, error) {
 	return m.appendTo(dst, 1)
 }
@@ -147,7 +147,7 @@ func (m *FormattedMessage) appendTo(dst []byte, depth int) ([]byte, error) {
 	return w.Data, nil
 }
 
-// Decode parses one message and reports how many payload bytes it consumed.
+// parses one message and reports how many payload bytes it consumed
 func Decode(payload []byte) (*FormattedMessage, int, error) {
 	return decode(payload, 1)
 }

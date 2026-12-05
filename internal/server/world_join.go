@@ -1,0 +1,134 @@
+package server
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"math"
+
+	"github.com/oskarscot/stillium/internal/packet"
+	"github.com/oskarscot/stillium/internal/packet/setup"
+	"github.com/oskarscot/stillium/internal/packet/world"
+)
+
+const (
+	localPlayerID = 1
+	spawnTeleport = 1
+	spawnPitch    = -0.65
+)
+
+func (p *player) beginWorldJoin(ctx context.Context) error {
+	stream, err := p.conn.OpenUniStreamSync(ctx)
+	if err != nil {
+		return fmt.Errorf("open chunks stream: %w", err)
+	}
+	p.chunks = stream
+	p.world = p.server.worldTemplate.newWorld()
+
+	if err := p.writePacket(world.JoinWorld(p.world.id, p.world.template.minSectionY, p.world.template.maxSectionY)); err != nil {
+		return fmt.Errorf("send JoinWorld: %w", err)
+	}
+	p.handler = p.worldHandler(p.waitForChunks)
+	logger.Debug().Str("world", p.world.id.String()).Int64("stream", int64(stream.StreamID())).Msg("sent world join")
+	return nil
+}
+
+func (p *player) waitForChunks(_ context.Context, pkt packet.Packet) error {
+	ready, ok := pkt.(*world.ClientReady)
+	if !ok || !ready.ReadyForChunks || ready.ReadyForGameplay {
+		return nil
+	}
+
+	playerState, err := world.InitialPlayerState(localPlayerID, p.world.template.spawn, spawnPitch)
+	if err != nil {
+		return fmt.Errorf("encode initial player state: %w", err)
+	}
+	inventory, err := world.EmptyInventory()
+	if err != nil {
+		return fmt.Errorf("encode initial inventory: %w", err)
+	}
+	packets := []packet.Packet{
+		packet.Raw{PacketID: 160, Payload: binary.LittleEndian.AppendUint32(nil, 1)}, // packet SetEntitySeed
+		world.SetClientID(localPlayerID),
+		world.AdventureMode(),
+		world.MovementSettings(),
+		world.LockFirstPerson(),
+		inventory,
+		world.ActiveSlot(-1, 0),
+		world.ActiveSlot(-5, -1),
+		world.ActiveSlot(-8, -1),
+		world.ShowBasicHUD(),
+		packet.Raw{PacketID: 30, Payload: binary.LittleEndian.AppendUint32(nil, math.Float32bits(1))}, // packet SetTimeDilation
+		packet.Raw{PacketID: 29, Payload: binary.LittleEndian.AppendUint32(nil, 30)},                  // packet SetUpdateRate
+		packet.Raw{PacketID: 185, Payload: []byte{0, 0, 0, 0, 255, 255, 255, 255, 0}},                 // packet WorldGameplayConfig
+		playerState,
+	}
+	packets = append(packets, world.DaylightPackets()...)
+	for _, pkt := range packets {
+		if err := p.writePacket(pkt); err != nil {
+			return fmt.Errorf("send world join packet %d: %w", pkt.ID(), err)
+		}
+	}
+	if err := writePacketTo(p.chunks, &setup.ViewRadius{Value: world.ChunkWidth}); err != nil {
+		return fmt.Errorf("send world view radius: %w", err)
+	}
+	for _, pkt := range p.world.template.terrain {
+		if err := writePacketTo(p.chunks, pkt); err != nil {
+			return fmt.Errorf("send terrain packet %d: %w", pkt.ID(), err)
+		}
+	}
+
+	p.handler = p.worldHandler(p.waitForGameplay)
+	logger.Debug().Msg("sent world terrain")
+	return nil
+}
+
+func (p *player) waitForGameplay(_ context.Context, pkt packet.Packet) error {
+	ready, ok := pkt.(*world.ClientReady)
+	if !ok || !ready.ReadyForGameplay {
+		return nil
+	}
+
+	if err := p.writePacket(world.ClientTeleport(spawnTeleport, p.world.template.spawn, spawnPitch)); err != nil {
+		return fmt.Errorf("send spawn teleport: %w", err)
+	}
+	p.handler = p.worldHandler(p.waitForSpawnAck)
+	logger.Debug().Msg("sent world spawn")
+	return nil
+}
+
+func (p *player) waitForSpawnAck(_ context.Context, pkt packet.Packet) error {
+	movement, ok := pkt.(*world.ClientMovement)
+	if !ok || movement.TeleportAckID == nil || *movement.TeleportAckID != spawnTeleport {
+		return nil
+	}
+	pos := movement.AbsolutePosition
+	spawn := p.world.template.spawn
+	if pos == nil || !(math.Abs(pos.X-spawn.X) < 0.5 && math.Abs(pos.Y-spawn.Y) < 0.5 && math.Abs(pos.Z-spawn.Z) < 0.5) {
+		return nil
+	}
+	logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", movement.OnGround).Msg("player spawned in world")
+	p.handler = p.worldHandler(p.playHandler)
+	return nil
+}
+
+func (p *player) worldHandler(next func(context.Context, packet.Packet) error) func(context.Context, packet.Packet) error {
+	return func(ctx context.Context, pkt packet.Packet) error {
+		if pkt.ID() == world.RequestNoClipID {
+			// collision stays enabled in the limbo world
+			return p.writePacket(packet.Raw{PacketID: world.SetNoClipID, Payload: []byte{0}})
+		}
+		return next(ctx, pkt)
+	}
+}
+
+func (p *player) playHandler(_ context.Context, pkt packet.Packet) error {
+	movement, ok := pkt.(*world.ClientMovement)
+	if !ok || movement.AbsolutePosition == nil {
+		return nil
+	}
+	pos := movement.AbsolutePosition
+	logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", movement.OnGround).Msg("player moving")
+
+	return nil
+}

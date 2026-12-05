@@ -27,7 +27,28 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Port string `yaml:"port" validate:"required"`
+	Port  string      `yaml:"port" validate:"required"`
+	World WorldConfig `yaml:"world"`
+}
+
+const DefaultWorldPrefab = "world"
+
+type WorldConfig struct {
+	Prefab string        `yaml:"prefab"`
+	Spawn  SpawnPosition `yaml:"spawn"`
+}
+
+type SpawnPosition struct {
+	X float64 `yaml:"x"`
+	Y float64 `yaml:"y"`
+	Z float64 `yaml:"z"`
+}
+
+func defaultWorldConfig() WorldConfig {
+	return WorldConfig{
+		Prefab: DefaultWorldPrefab,
+		Spawn:  SpawnPosition{X: 16.5, Y: 1.01, Z: 16.5},
+	}
 }
 
 type AppConfig struct {
@@ -35,7 +56,7 @@ type AppConfig struct {
 }
 
 func LoadConfig() (*Config, error) {
-	config := &Config{}
+	config := &Config{Server: ServerConfig{World: defaultWorldConfig()}}
 
 	bytes, err := os.ReadFile(ConfigFile)
 	if err != nil {
@@ -75,7 +96,8 @@ func createDefaultConfig() *Config {
 			LogLevel: "trace",
 		},
 		Server: ServerConfig{
-			Port: "5555",
+			Port:  "5555",
+			World: defaultWorldConfig(),
 		},
 	}
 	return config

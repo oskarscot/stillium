@@ -10,7 +10,7 @@ import (
 )
 
 var zstdEncoder = sync.OnceValues(func() (*zstd.Encoder, error) {
-	// Hytale requires the uncompressed size in the Zstandard frame header.
+	// the Hytale client requires the uncompressed size in the Zstandard frame header
 	return zstd.NewWriter(nil, zstd.WithSingleSegment(true))
 })
 

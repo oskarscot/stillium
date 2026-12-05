@@ -25,7 +25,6 @@ func (p *player) beginSetup() error {
 		return fmt.Errorf("send ServerInfo: %w", err)
 	}
 
-	p.authenticated = true
 	p.handler = p.SetupHandler
 	logger.Info().Str("username", p.Username).Str("uuid", p.UUID).Msg("player authentication complete")
 	return nil

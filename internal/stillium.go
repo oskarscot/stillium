@@ -29,7 +29,7 @@ func (s *Stillium) Run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	fatalErr := make(chan error, 1)
+	sessionErr := make(chan error, 1)
 
 	cfg, err := auth.AuthenticateServer(ctx)
 	if err != nil {
@@ -39,24 +39,19 @@ func (s *Stillium) Run() error {
 
 	go func() {
 		if err := auth.StartSessionKeepAlive(ctx, cfg); err != nil && ctx.Err() == nil {
-			fatalErr <- err
-		}
-	}()
-
-	server := server.NewServer(&s.Config.Server, cfg)
-
-	go func() {
-		if err := server.ListenAndServe(ctx); err != nil && ctx.Err() == nil {
-			fatalErr <- err
+			sessionErr <- err
+			cancel()
 		}
 	}()
 
 	s.Logger.Info().Msg("server authenticated")
+	srv := server.NewServer(&s.Config.Server, cfg)
+	serveErr := srv.ListenAndServe(ctx)
 
 	select {
-	case err := <-fatalErr:
+	case err := <-sessionErr:
 		return err
-	case <-ctx.Done():
-		return nil
+	default:
+		return serveErr
 	}
 }

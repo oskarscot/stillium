@@ -14,4 +14,11 @@ type player struct {
 	setupAssetsSent bool
 	skin            *world.PlayerSkin
 	hotbarSlot      int32
+
+	transform Transform
+}
+
+type Transform struct {
+	world.Position
+	onGround bool
 }

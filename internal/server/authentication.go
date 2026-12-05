@@ -81,6 +81,9 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 	if err := c.stream.SetDeadline(time.Time{}); err != nil {
 		return fmt.Errorf("clear authentication deadline: %w", err)
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	skin, err := world.ParsePlayerSkin(c.pendingIdentity.SkinJSON)
 	if err != nil {
 		logger.Debug().Err(err).Msg("using the default player model")
@@ -92,6 +95,7 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 		PlayerIdentity: c.pendingIdentity,
 	}
 	c.pendingIdentity = playerauth.PlayerIdentity{}
+	c.player = authenticatedPlayer
 	return authenticatedPlayer.beginSetup()
 }
 

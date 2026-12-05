@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/oskarscot/stillium/internal/packet"
 	"github.com/oskarscot/stillium/internal/packet/interaction"
@@ -34,7 +35,7 @@ func (p *player) beginWorldJoin(ctx context.Context) error {
 	return nil
 }
 
-func (p *player) waitForChunks(_ context.Context, pkt packet.Packet) error {
+func (p *player) waitForChunks(ctx context.Context, pkt packet.Packet) error {
 	ready, ok := pkt.(*world.ClientReady)
 	if !ok || !ready.ReadyForChunks || ready.ReadyForGameplay {
 		return nil
@@ -60,7 +61,7 @@ func (p *player) waitForChunks(_ context.Context, pkt packet.Packet) error {
 		&world.ActiveSlot{Section: -8, Slot: -1},
 		world.ShowBasicHUD(),
 		packet.Raw{PacketID: 30, Payload: binary.LittleEndian.AppendUint32(nil, math.Float32bits(1))}, // packet SetTimeDilation
-		packet.Raw{PacketID: 29, Payload: binary.LittleEndian.AppendUint32(nil, 30)},                  // packet SetUpdateRate
+		packet.Raw{PacketID: 29, Payload: binary.LittleEndian.AppendUint32(nil, worldTicksPerSecond)}, // packet SetUpdateRate
 		packet.Raw{PacketID: 185, Payload: []byte{0, 0, 0, 0, 255, 255, 255, 255, 0}},                 // packet WorldGameplayConfig
 		playerState,
 	}
@@ -70,6 +71,10 @@ func (p *player) waitForChunks(_ context.Context, pkt packet.Packet) error {
 			return fmt.Errorf("send world join packet %d: %w", pkt.ID(), err)
 		}
 	}
+	stopChunkWrite := context.AfterFunc(ctx, func() {
+		p.chunks.SetWriteDeadline(time.Now())
+	})
+	defer stopChunkWrite()
 	if err := writePacketTo(p.chunks, &setup.ViewRadius{Value: world.ChunkWidth}); err != nil {
 		return fmt.Errorf("send world view radius: %w", err)
 	}
@@ -109,6 +114,7 @@ func (p *player) waitForSpawnAck(_ context.Context, pkt packet.Packet) error {
 		return nil
 	}
 	logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", movement.OnGround).Msg("player spawned in world")
+	p.transform = Transform{Position: *pos, onGround: movement.OnGround}
 	p.handler = p.worldHandler(p.playHandler)
 	return nil
 }
@@ -123,7 +129,7 @@ func (p *player) worldHandler(next func(context.Context, packet.Packet) error) f
 	}
 }
 
-func (p *player) playHandler(_ context.Context, pkt packet.Packet) error {
+func (p *player) playHandler(ctx context.Context, pkt packet.Packet) error {
 	switch pkt := pkt.(type) {
 	case *interaction.SyncChains:
 		for _, swap := range pkt.HotbarSwaps {
@@ -141,10 +147,7 @@ func (p *player) playHandler(_ context.Context, pkt packet.Packet) error {
 			return p.setHotbarSlot(pkt.Slot)
 		}
 	case *world.ClientMovement:
-		if pkt.AbsolutePosition != nil {
-			pos := pkt.AbsolutePosition
-			logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", pkt.OnGround).Msg("player moving")
-		}
+		p.server.worldTicks.recordMovement(ctx, p, pkt)
 	}
 	return nil
 }

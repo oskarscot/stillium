@@ -11,21 +11,22 @@ import (
 )
 
 const (
-	SetClientIDPacketID = 100
-	SetGameModeID       = 101
-	JoinWorldID         = 104
-	ClientReadyID       = 105
-	ClientReadySize     = 1
-	ClientMovementID    = 108
-	ClientMovementSize  = 117
-	ClientTeleportID    = 109
-	SetNoClipID         = 121
-	RequestNoClipID     = 122
-	RequestNoClipSize   = 1
-	EntityUpdatesID     = 161
-	SetServerCameraID   = 280
-	PlayerModelPath     = "Characters/Player.blockymodel"
-	PlayerTexturePath   = "Characters/Player_Textures/Player_Greyscale.png"
+	SetClientIDPacketID  = 100
+	SetGameModeID        = 101
+	JoinWorldID          = 104
+	ClientReadyID        = 105
+	ClientReadySize      = 1
+	ClientMovementID     = 108
+	ClientMovementSize   = 117
+	ClientTeleportID     = 109
+	SetNoClipID          = 121
+	RequestNoClipID      = 122
+	RequestNoClipSize    = 1
+	EntityUpdatesID      = 161
+	entityUpdatesMaxSize = 1677721600
+	SetServerCameraID    = 280
+	PlayerModelPath      = "Characters/Player.blockymodel"
+	PlayerTexturePath    = "Characters/Player_Textures/Player_Greyscale.png"
 )
 
 type Position struct {
@@ -91,7 +92,7 @@ func ClientTeleport(id byte, pos Position, pitch float32) packet.Raw {
 }
 
 // supplies the local player model, appearance, and initial position
-func InitialPlayerState(id uint32, pos Position, pitch float32, skin *PlayerSkin) (packet.Raw, error) {
+func (model PlayerModel) InitialState(id uint32, pos Position, pitch float32, skin *PlayerSkin) (packet.Raw, error) {
 	updates := wire.NewWriter(9)
 	updates.Field(1, 0, false) // removed entities
 	updates.Field(5, 1, true)
@@ -106,12 +107,9 @@ func InitialPlayerState(id uint32, pos Position, pitch float32, skin *PlayerSkin
 		componentCount++
 	}
 	entity.Data = append(entity.Data, componentCount)
-	model, err := playerModel()
-	if err != nil {
-		return packet.Raw{}, err
-	}
-	entity.Data = append(entity.Data, model...)
+	entity.Data = append(entity.Data, model.component...)
 	if skin != nil {
+		var err error
 		entity.Data, err = skin.appendUpdate(entity.Data)
 		if err != nil {
 			return packet.Raw{}, err
@@ -129,7 +127,7 @@ func InitialPlayerState(id uint32, pos Position, pitch float32, skin *PlayerSkin
 	entity.Data = append(entity.Data, transform[:]...)
 	updates.Data = append(updates.Data, entity.Data...)
 
-	payload, err := wire.Compress(updates.Data, 4096)
+	payload, err := wire.Compress(updates.Data, entityUpdatesMaxSize)
 	if err != nil {
 		return packet.Raw{}, err
 	}

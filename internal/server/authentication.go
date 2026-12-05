@@ -91,6 +91,7 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 	c.pendingIdentity.SkinJSON = ""
 	authenticatedPlayer := &player{
 		skin:           skin,
+		model:          c.server.defaultPlayerModel,
 		clientConn:     c,
 		PlayerIdentity: c.pendingIdentity,
 	}

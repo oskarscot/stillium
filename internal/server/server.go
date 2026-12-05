@@ -11,6 +11,7 @@ import (
 	playerauth "github.com/oskarscot/stillium/internal/auth"
 	"github.com/oskarscot/stillium/internal/config"
 	"github.com/oskarscot/stillium/internal/packet"
+	"github.com/oskarscot/stillium/internal/packet/world"
 	"github.com/oskarscot/stillium/internal/util"
 	"github.com/quic-go/quic-go"
 	"github.com/rs/zerolog"
@@ -22,14 +23,15 @@ const (
 )
 
 type Server struct {
-	logger         *zerolog.Logger
-	cfg            config.ServerConfig
-	packetRegistry *packet.Registry
-	commonAssets   *commonAssetArchive
-	worldTemplate  *worldTemplate
-	worldTicks     worldTickLoop
-	session        *playerauth.ServerSessionConfig
-	playerAuth     *playerauth.PlayerAuthenticator
+	logger             *zerolog.Logger
+	cfg                config.ServerConfig
+	packetRegistry     *packet.Registry
+	commonAssets       *commonAssetArchive
+	defaultPlayerModel world.PlayerModel
+	worldTemplate      *worldTemplate
+	worldTicks         worldTickLoop
+	session            *playerauth.ServerSessionConfig
+	playerAuth         *playerauth.PlayerAuthenticator
 }
 
 func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig, logger *zerolog.Logger) *Server {
@@ -52,6 +54,11 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	defer commonAssets.Close()
 	s.commonAssets = commonAssets
 	s.logger.Info().Int("files", len(commonAssets.files)).Msg("common assets indexed")
+
+	s.defaultPlayerModel, err = loadPlayerModel(commonAssets)
+	if err != nil {
+		return err
+	}
 
 	template, err := loadWorldTemplate(s.cfg.World, commonAssets)
 	if err != nil {

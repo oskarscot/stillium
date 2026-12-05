@@ -57,6 +57,7 @@ func loadWorldTemplate(cfg config.WorldConfig, archive *commonAssetArchive) (*wo
 	if err != nil {
 		return nil, err
 	}
+
 	template.registries = append(registries, defaults...)
 	template.registries = append(template.registries, categories...)
 	return template, nil

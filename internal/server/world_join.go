@@ -41,7 +41,12 @@ func (p *player) waitForChunks(ctx context.Context, pkt packet.Packet) error {
 		return nil
 	}
 
-	playerState, err := world.InitialPlayerState(localPlayerID, p.world.template.spawn, spawnPitch, p.skin)
+	playerState, err := p.model.InitialState(
+		localPlayerID,
+		p.world.template.spawn,
+		spawnPitch,
+		p.skin,
+	)
 	if err != nil {
 		return fmt.Errorf("encode initial player state: %w", err)
 	}

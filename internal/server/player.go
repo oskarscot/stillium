@@ -13,6 +13,7 @@ type player struct {
 	chunks          *quic.SendStream
 	setupAssetsSent bool
 	skin            *world.PlayerSkin
+	model           world.PlayerModel
 	hotbarSlot      int32
 
 	transform Transform

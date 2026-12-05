@@ -15,7 +15,11 @@ func ShowBasicHUD() packet.Raw {
 	return packet.Raw{PacketID: UpdateVisibleHUDComponentsID, Payload: []byte{1, 7, 0, 2, 3, 5, 15, 18, 20}}
 }
 
-func playerModel() ([]byte, error) {
+type PlayerModel struct {
+	component []byte
+}
+
+func NewPlayerModel(sets map[string]AnimationSet) (PlayerModel, error) {
 	data := []byte{3, 1} // a ModelUpdate with the model present
 	data = binary.LittleEndian.AppendUint32(data, math.Float32bits(1))
 
@@ -29,13 +33,13 @@ func playerModel() ([]byte, error) {
 
 	id, path, texture := "Player", PlayerModelPath, PlayerTexturePath
 	if err := model.OptionalString(51, 2, 4096000, "Model asset ID", &id); err != nil {
-		return nil, err
+		return PlayerModel{}, err
 	}
 	if err := model.OptionalString(55, 3, 4096000, "Model path", &path); err != nil {
-		return nil, err
+		return PlayerModel{}, err
 	}
 	if err := model.OptionalString(59, 4, 4096000, "Model texture", &texture); err != nil {
-		return nil, err
+		return PlayerModel{}, err
 	}
 
 	model.Field(71, 7, true) // third-person camera offset used by the player model
@@ -45,7 +49,9 @@ func playerModel() ([]byte, error) {
 	camera.Field(13, -1, false)
 	camera.Field(17, -1, false)
 	model.Data = camera.Data
-	model.Field(75, 8, true) // empty animation-set map
-	model.Data = append(model.Data, 0)
-	return model.Data, nil
+	model.Field(75, 8, true)
+	if err := appendAnimationSets(model, sets); err != nil {
+		return PlayerModel{}, err
+	}
+	return PlayerModel{component: model.Data}, nil
 }

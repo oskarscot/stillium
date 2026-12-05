@@ -63,9 +63,9 @@ func EmptyInitPackets() []packet.Packet {
 		emptyRegistryInit{id: 53, raw: indexed},                        // packet UpdateModelvfxs
 		emptyRegistryInit{id: 54, raw: collectionWithRemovalsAndFlags}, // packet UpdateItems
 		emptyRegistryInit{id: 55, raw: indexed},                        // packet UpdateItemQualities
-		emptyRegistryInit{id: 56, raw: collection},                     // packet UpdateItemCategories
+		emptyRegistryInit{id: ItemCategoriesID, raw: collection},       // packet UpdateItemCategories
 		emptyRegistryInit{id: 57, raw: indexed},                        // packet UpdateItemReticles
-		emptyRegistryInit{id: 58, raw: collection},                     // packet UpdateFieldcraftCategories
+		emptyRegistryInit{id: FieldcraftCategoriesID, raw: collection}, // packet UpdateFieldcraftCategories
 		emptyRegistryInit{id: 59, raw: collection},                     // packet UpdateResourceTypes
 		emptyRegistryInit{id: 60, raw: collectionWithRemovals},         // packet UpdateRecipes
 		emptyRegistryInit{id: 61, raw: indexedWithFlags},               // packet UpdateEnvironments

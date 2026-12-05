@@ -49,14 +49,15 @@ func loadWorldTemplate(cfg config.WorldConfig, archive *commonAssetArchive) (*wo
 		return nil, err
 	}
 
-	categoryIcon := unknownTexture
-	if len(blocks) != 0 {
-		categoryIcon = blocks[0].Textures[0].Faces[0]
+	defaults, err := assets.DefaultRegistries(unknownTexture)
+	if err != nil {
+		return nil, err
 	}
-	defaults, err := assets.DefaultRegistries(unknownTexture, categoryIcon)
+	categories, err := loadCategoryPackets(archive)
 	if err != nil {
 		return nil, err
 	}
 	template.registries = append(registries, defaults...)
+	template.registries = append(template.registries, categories...)
 	return template, nil
 }

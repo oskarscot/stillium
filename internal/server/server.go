@@ -16,6 +16,7 @@ import (
 	"github.com/oskarscot/stillium/internal/packet"
 	"github.com/oskarscot/stillium/internal/packet/auth"
 	"github.com/oskarscot/stillium/internal/packet/connection"
+	"github.com/oskarscot/stillium/internal/packet/interaction"
 	"github.com/oskarscot/stillium/internal/packet/setup"
 	"github.com/oskarscot/stillium/internal/packet/world"
 	"github.com/oskarscot/stillium/internal/util"
@@ -66,7 +67,8 @@ func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig
 	registry.RegisterPacket(world.ClientMovementID, world.ClientMovementSize, world.ClientMovementSize, (&world.ClientMovement{}).Deserialize)
 	registry.RegisterPacket(world.RequestNoClipID, world.RequestNoClipSize, world.RequestNoClipSize, (packet.Raw{PacketID: world.RequestNoClipID}).Deserialize)
 	registry.RegisterPacket(116, 14, 14, (packet.Raw{PacketID: 116}).Deserialize) // packet SyncPlayerPreferences
-	registry.RegisterPacket(world.SetActiveSlotID, 8, 8, (packet.Raw{PacketID: world.SetActiveSlotID}).Deserialize)
+	registry.RegisterPacket(world.SetActiveSlotID, world.SetActiveSlotSize, world.SetActiveSlotSize, (&world.ActiveSlot{}).Deserialize)
+	registry.RegisterPacket(interaction.SyncChainsID, interaction.SyncChainsMinSize, interaction.SyncChainsMaxSize, (&interaction.SyncChains{}).Deserialize)
 	registry.RegisterPacket(204, 1, 1, (packet.Raw{PacketID: 204}).Deserialize)    // packet ClientOpenWindow
 	registry.RegisterPacket(202, 4, 4, (packet.Raw{PacketID: 202}).Deserialize)    // packet CloseWindow
 	registry.RegisterPacket(211, 1, 1026, (packet.Raw{PacketID: 211}).Deserialize) // packet ChatMessage

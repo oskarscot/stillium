@@ -11,7 +11,7 @@ import (
 const DefaultReticleTexture = "UI/Reticles/Default.png"
 
 // builds the baseline asset registries the client needs on join
-func DefaultRegistries(fallbackTexture, categoryIcon string) ([]packet.Packet, error) {
+func DefaultRegistries(fallbackTexture string) ([]packet.Packet, error) {
 	statEntries, err := platformStats()
 	if err != nil {
 		return nil, err
@@ -111,17 +111,11 @@ func DefaultRegistries(fallbackTexture, categoryIcon string) ([]packet.Packet, e
 		}
 		packets = append(packets, pkt)
 	}
-	// even with no actions, the player's unarmed interaction table must exist
-	unarmedInteractions, err := registryPacket(68, []byte{1, byte(UpdateInit), 0})
+	hotbar, err := hotbarRegistries()
 	if err != nil {
 		return nil, err
 	}
-	packets = append(packets, unarmedInteractions)
-	categories, err := defaultCategoryPackets(categoryIcon)
-	if err != nil {
-		return nil, err
-	}
-	return append(packets, categories...), nil
+	return append(packets, hotbar...), nil
 }
 
 func platformWeather(name string) *wire.Writer {
@@ -199,55 +193,4 @@ func namedEntry(size, firstOffset, nameBit int, name string) *wire.Writer {
 	w.Data = binary.AppendUvarint(w.Data, uint64(len(name)))
 	w.Data = append(w.Data, name...)
 	return w
-}
-
-// defaultCategoryPackets provides the first selectable inventory and fieldcraft categories
-func defaultCategoryPackets(icon string) ([]packet.Packet, error) {
-	child, err := encodeCategory("stillium.blocks", "stillium.category.blocks", icon, nil)
-	if err != nil {
-		return nil, err
-	}
-	category, err := encodeCategory("stillium", "stillium.category.platform", icon, child)
-	if err != nil {
-		return nil, err
-	}
-	raw := append([]byte{1, byte(UpdateInit), 1}, category...)
-	inventory, err := registryPacket(56, raw)
-	if err != nil {
-		return nil, err
-	}
-	fieldcraft, err := registryPacket(58, raw)
-	if err != nil {
-		return nil, err
-	}
-
-	return []packet.Packet{inventory, fieldcraft, &UpdateTranslations{
-		Type: UpdateInit,
-		Translations: map[string]string{
-			"stillium.category.platform": "Stillium",
-			"stillium.category.blocks":   "Blocks",
-		},
-	}}, nil
-}
-
-func encodeCategory(id, name, icon string, child []byte) ([]byte, error) {
-	w := wire.NewWriter(26)
-	if err := w.OptionalString(6, 0, 4096000, "Category ID", &id); err != nil {
-		return nil, err
-	}
-	if err := w.OptionalString(10, 1, 4096000, "Category name", &name); err != nil {
-		return nil, err
-	}
-	if err := w.OptionalString(14, 2, 4096000, "Category icon", &icon); err != nil {
-		return nil, err
-	}
-	w.Field(18, 3, true)
-	w.Field(22, 4, false)
-	if child == nil {
-		w.Data = append(w.Data, 0)
-	} else {
-		w.Data = append(w.Data, 1)
-		w.Data = append(w.Data, child...)
-	}
-	return w.Data, nil
 }

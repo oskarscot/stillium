@@ -49,12 +49,8 @@ func AdventureMode() packet.Raw {
 	return packet.Raw{PacketID: SetGameModeID, Payload: []byte{0}}
 }
 
-// keeps the camera in the view supported by the minimal local player entity
-func LockFirstPerson() packet.Raw {
-	var data [182]byte
-	data[1] = 0 // first-person view
-	data[2] = 1 // locked
-	return packet.Raw{PacketID: SetServerCameraID, Payload: data[:]}
+func EnableCameraSwitching() packet.Raw {
+	return packet.Raw{PacketID: SetServerCameraID, Payload: make([]byte, 182)}
 }
 
 type ClientReady struct {
@@ -94,8 +90,8 @@ func ClientTeleport(id byte, pos Position, pitch float32) packet.Raw {
 	return packet.Raw{PacketID: ClientTeleportID, Payload: data[:]}
 }
 
-// supplies the model, eye height, and position needed to enter the world
-func InitialPlayerState(id uint32, pos Position, pitch float32) (packet.Raw, error) {
+// supplies the local player model, appearance, and initial position
+func InitialPlayerState(id uint32, pos Position, pitch float32, skin *PlayerSkin) (packet.Raw, error) {
 	updates := wire.NewWriter(9)
 	updates.Field(1, 0, false) // removed entities
 	updates.Field(5, 1, true)
@@ -105,19 +101,35 @@ func InitialPlayerState(id uint32, pos Position, pitch float32) (packet.Raw, err
 	entity.Field(5, 0, false) // removed components
 	entity.Field(9, 1, true)
 	binary.LittleEndian.PutUint32(entity.Data[1:5], id)
-	entity.Data = append(entity.Data, 3) // model, stats, and transform updates
+	componentCount := byte(4) // model, equipment, stats, and transform
+	if skin != nil {
+		componentCount++
+	}
+	entity.Data = append(entity.Data, componentCount)
 	model, err := playerModel()
 	if err != nil {
 		return packet.Raw{}, err
 	}
 	entity.Data = append(entity.Data, model...)
+	if skin != nil {
+		entity.Data, err = skin.appendUpdate(entity.Data)
+		if err != nil {
+			return packet.Raw{}, err
+		}
+	}
+	equipment := wire.AppendWriter(append(entity.Data, 7), 13)
+	equipment.Field(1, 0, true)
+	equipment.Field(5, 1, false)
+	equipment.Field(9, 2, false)
+	equipment.Data = append(equipment.Data, 4, 0, 0, 0, 0) // four empty armor slots
+	entity.Data = equipment.Data
 	entity.Data = append(entity.Data, initialPlayerStats()...)
 	entity.Data = append(entity.Data, 9) // the transform update
 	transform := modelTransform(pos, pitch)
 	entity.Data = append(entity.Data, transform[:]...)
 	updates.Data = append(updates.Data, entity.Data...)
 
-	payload, err := wire.Compress(updates.Data, 1024)
+	payload, err := wire.Compress(updates.Data, 4096)
 	if err != nil {
 		return packet.Raw{}, err
 	}

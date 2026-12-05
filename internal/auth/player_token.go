@@ -18,6 +18,7 @@ const tokenClockSkew = int64((5 * time.Minute) / time.Second)
 type PlayerIdentity struct {
 	UUID     string
 	Username string
+	SkinJSON string
 }
 
 type playerClaims struct {
@@ -30,7 +31,8 @@ type playerClaims struct {
 	Scope     string          `json:"scope"`
 	Username  string          `json:"username"`
 	Profile   struct {
-		Username string `json:"username"`
+		Username string          `json:"username"`
+		Skin     json.RawMessage `json:"skin"`
 	} `json:"profile"`
 	Confirmation struct {
 		Fingerprint string `json:"x5t#S256"`
@@ -48,7 +50,9 @@ func (a *PlayerAuthenticator) ValidateIdentity(ctx context.Context, token, requi
 	if !slices.Contains(strings.Fields(claims.Scope), requiredScope) {
 		return PlayerIdentity{}, fmt.Errorf("identity token is missing required scope %s", requiredScope)
 	}
-	return PlayerIdentity{UUID: claims.Subject, Username: claims.Profile.Username}, nil
+	var skinJSON string
+	_ = json.Unmarshal(claims.Profile.Skin, &skinJSON)
+	return PlayerIdentity{UUID: claims.Subject, Username: claims.Profile.Username, SkinJSON: skinJSON}, nil
 }
 
 func (a *PlayerAuthenticator) ValidateAccessToken(ctx context.Context, token, audience, fingerprint string, identity PlayerIdentity) error {

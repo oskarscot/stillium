@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/oskarscot/stillium/internal/packet"
+	"github.com/oskarscot/stillium/internal/packet/interaction"
 	"github.com/oskarscot/stillium/internal/packet/setup"
 	"github.com/oskarscot/stillium/internal/packet/world"
 )
@@ -39,7 +40,7 @@ func (p *player) waitForChunks(_ context.Context, pkt packet.Packet) error {
 		return nil
 	}
 
-	playerState, err := world.InitialPlayerState(localPlayerID, p.world.template.spawn, spawnPitch)
+	playerState, err := world.InitialPlayerState(localPlayerID, p.world.template.spawn, spawnPitch, p.skin)
 	if err != nil {
 		return fmt.Errorf("encode initial player state: %w", err)
 	}
@@ -52,11 +53,11 @@ func (p *player) waitForChunks(_ context.Context, pkt packet.Packet) error {
 		world.SetClientID(localPlayerID),
 		world.AdventureMode(),
 		world.MovementSettings(),
-		world.LockFirstPerson(),
+		world.EnableCameraSwitching(),
 		inventory,
-		world.ActiveSlot(-1, 0),
-		world.ActiveSlot(-5, -1),
-		world.ActiveSlot(-8, -1),
+		&world.ActiveSlot{Section: world.HotbarSectionID, Slot: p.hotbarSlot},
+		&world.ActiveSlot{Section: -5, Slot: -1},
+		&world.ActiveSlot{Section: -8, Slot: -1},
 		world.ShowBasicHUD(),
 		packet.Raw{PacketID: 30, Payload: binary.LittleEndian.AppendUint32(nil, math.Float32bits(1))}, // packet SetTimeDilation
 		packet.Raw{PacketID: 29, Payload: binary.LittleEndian.AppendUint32(nil, 30)},                  // packet SetUpdateRate
@@ -123,12 +124,37 @@ func (p *player) worldHandler(next func(context.Context, packet.Packet) error) f
 }
 
 func (p *player) playHandler(_ context.Context, pkt packet.Packet) error {
-	movement, ok := pkt.(*world.ClientMovement)
-	if !ok || movement.AbsolutePosition == nil {
-		return nil
+	switch pkt := pkt.(type) {
+	case *interaction.SyncChains:
+		for _, swap := range pkt.HotbarSwaps {
+			previous := p.hotbarSlot
+			if err := p.setHotbarSlot(swap.TargetSlot); err != nil {
+				return err
+			}
+			swap.TargetSlot = p.hotbarSlot
+			if err := p.writePacket(interaction.FinishHotbarSwap(swap, previous)); err != nil {
+				return fmt.Errorf("finish hotbar swap: %w", err)
+			}
+		}
+	case *world.ActiveSlot:
+		if pkt.Section == world.HotbarSectionID {
+			return p.setHotbarSlot(pkt.Slot)
+		}
+	case *world.ClientMovement:
+		if pkt.AbsolutePosition != nil {
+			pos := pkt.AbsolutePosition
+			logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", pkt.OnGround).Msg("player moving")
+		}
 	}
-	pos := movement.AbsolutePosition
-	logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", movement.OnGround).Msg("player moving")
+	return nil
+}
 
+func (p *player) setHotbarSlot(slot int32) error {
+	if slot >= 0 && slot < world.HotbarSize {
+		p.hotbarSlot = slot
+	}
+	if err := p.writePacket(&world.ActiveSlot{Section: world.HotbarSectionID, Slot: p.hotbarSlot}); err != nil {
+		return fmt.Errorf("send active hotbar slot: %w", err)
+	}
 	return nil
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/oskarscot/stillium/internal/packet"
 	"github.com/oskarscot/stillium/internal/packet/auth"
 	"github.com/oskarscot/stillium/internal/packet/message"
+	"github.com/oskarscot/stillium/internal/packet/world"
 	"github.com/oskarscot/stillium/internal/util"
 )
 
@@ -80,7 +81,13 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 	if err := c.stream.SetDeadline(time.Time{}); err != nil {
 		return fmt.Errorf("clear authentication deadline: %w", err)
 	}
+	skin, err := world.ParsePlayerSkin(c.pendingIdentity.SkinJSON)
+	if err != nil {
+		logger.Debug().Err(err).Msg("using the default player model")
+	}
+	c.pendingIdentity.SkinJSON = ""
 	authenticatedPlayer := &player{
+		skin:           skin,
 		clientConn:     c,
 		PlayerIdentity: c.pendingIdentity,
 	}

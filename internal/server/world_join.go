@@ -31,7 +31,7 @@ func (p *player) beginWorldJoin(ctx context.Context) error {
 		return fmt.Errorf("send JoinWorld: %w", err)
 	}
 	p.handler = p.worldHandler(p.waitForChunks)
-	logger.Debug().Str("world", p.world.id.String()).Int64("stream", int64(stream.StreamID())).Msg("sent world join")
+	p.server.logger.Debug().Str("world", p.world.id.String()).Int64("stream", int64(stream.StreamID())).Msg("sent world join")
 	return nil
 }
 
@@ -85,7 +85,7 @@ func (p *player) waitForChunks(ctx context.Context, pkt packet.Packet) error {
 	}
 
 	p.handler = p.worldHandler(p.waitForGameplay)
-	logger.Debug().Msg("sent world terrain")
+	p.server.logger.Debug().Msg("sent world terrain")
 	return nil
 }
 
@@ -99,7 +99,7 @@ func (p *player) waitForGameplay(_ context.Context, pkt packet.Packet) error {
 		return fmt.Errorf("send spawn teleport: %w", err)
 	}
 	p.handler = p.worldHandler(p.waitForSpawnAck)
-	logger.Debug().Msg("sent world spawn")
+	p.server.logger.Debug().Msg("sent world spawn")
 	return nil
 }
 
@@ -113,7 +113,7 @@ func (p *player) waitForSpawnAck(_ context.Context, pkt packet.Packet) error {
 	if pos == nil || !(math.Abs(pos.X-spawn.X) < 0.5 && math.Abs(pos.Y-spawn.Y) < 0.5 && math.Abs(pos.Z-spawn.Z) < 0.5) {
 		return nil
 	}
-	logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", movement.OnGround).Msg("player spawned in world")
+	p.server.logger.Info().Str("username", p.Username).Str("world", p.world.id.String()).Float64("x", pos.X).Float64("y", pos.Y).Float64("z", pos.Z).Bool("onGround", movement.OnGround).Msg("player spawned in world")
 	p.transform = Transform{Position: *pos, onGround: movement.OnGround}
 	p.handler = p.worldHandler(p.playHandler)
 	return nil

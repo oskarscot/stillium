@@ -9,7 +9,9 @@ import (
 	"net/http"
 )
 
-func sessionRequest(ctx context.Context, client *http.Client, method, endpoint, bearerToken string, body, reply any) error {
+const maxAuthResponseSize = 1 << 20
+
+func requestJSON(ctx context.Context, client *http.Client, method, endpoint, bearerToken string, body, reply any) error {
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -38,9 +40,9 @@ func sessionRequest(ctx context.Context, client *http.Client, method, endpoint, 
 	defer response.Body.Close()
 
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("session service returned HTTP %d", response.StatusCode)
+		return fmt.Errorf("unexpected HTTP status %d", response.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(reply); err != nil {
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxAuthResponseSize)).Decode(reply); err != nil {
 		return fmt.Errorf("decode session response: %w", err)
 	}
 	return nil

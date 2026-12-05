@@ -2,24 +2,14 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
-	"time"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/rs/zerolog"
 	"go.yaml.in/yaml/v4"
 )
 
-const (
-	ConfigFile string = "config.yaml"
-)
-
-var (
-	logger zerolog.Logger = zerolog.New(zerolog.ConsoleWriter{
-		Out:        os.Stdout,
-		TimeFormat: time.RFC3339,
-	}).With().Timestamp().Logger()
-)
+const ConfigFile = "config.yaml"
 
 type Config struct {
 	App    AppConfig    `yaml:"app" validate:"required"`
@@ -56,49 +46,38 @@ type AppConfig struct {
 }
 
 func LoadConfig() (*Config, error) {
-	config := &Config{Server: ServerConfig{World: defaultWorldConfig()}}
-
-	bytes, err := os.ReadFile(ConfigFile)
+	data, err := os.ReadFile(ConfigFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return writeDefaultConfig()
+	}
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			logger.Warn().Msg("config does not exist, creating default...")
-			config := createDefaultConfig()
-			bytes, err = yaml.Marshal(config)
-			if err != nil {
-				logger.Error().Err(err).Msg("unable to create config file")
-				return &Config{}, nil
-			}
-			if err := os.WriteFile(ConfigFile, bytes, 0o644); err != nil {
-				logger.Error().Err(err).Msg("could not write config file")
-			}
-			logger.Info().Msg("created default config file!")
-			return config, nil
-		}
-		logger.Fatal().Err(err).Msg("unable to read config file")
-		return &Config{}, nil
+		return nil, fmt.Errorf("read %s: %w", ConfigFile, err)
 	}
 
-	if err := yaml.Load(bytes, config, yaml.WithKnownFields()); err != nil {
-		logger.Fatal().Err(err).Msg("unable to load config")
+	cfg := &Config{Server: ServerConfig{World: defaultWorldConfig()}}
+	if err := yaml.Load(data, cfg, yaml.WithKnownFields()); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", ConfigFile, err)
 	}
-
-	validate := validator.New()
-	if err := validate.Struct(config); err != nil {
-		logger.Fatal().Err(err).Msg("could not validate the config")
+	if err := validator.New().Struct(cfg); err != nil {
+		return nil, fmt.Errorf("validate %s: %w", ConfigFile, err)
 	}
-
-	return config, nil
+	return cfg, nil
 }
 
-func createDefaultConfig() *Config {
-	config := &Config{
-		App: AppConfig{
-			LogLevel: "trace",
-		},
+func writeDefaultConfig() (*Config, error) {
+	cfg := &Config{
+		App: AppConfig{LogLevel: "trace"},
 		Server: ServerConfig{
 			Port:  "5555",
 			World: defaultWorldConfig(),
 		},
 	}
-	return config
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("encode default config: %w", err)
+	}
+	if err := os.WriteFile(ConfigFile, data, 0o644); err != nil {
+		return nil, fmt.Errorf("write %s: %w", ConfigFile, err)
+	}
+	return cfg, nil
 }

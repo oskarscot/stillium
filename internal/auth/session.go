@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 	"uuid"
+
+	"github.com/rs/zerolog"
 )
 
 const (
@@ -42,7 +44,7 @@ func RefreshSession(ctx context.Context, token string) (SessionResponse, error) 
 
 func requestSession(ctx context.Context, endpoint, token string, body any) (SessionResponse, error) {
 	var reply SessionResponse
-	if err := sessionRequest(ctx, hytaleHTTPClient, http.MethodPost, endpoint, token, body, &reply); err != nil {
+	if err := requestJSON(ctx, hytaleHTTPClient, http.MethodPost, endpoint, token, body, &reply); err != nil {
 		return SessionResponse{}, fmt.Errorf("request game session: %w", err)
 	}
 	if reply.SessionToken == "" || reply.IdentityToken == "" || !reply.ExpiresAt.After(time.Now()) {
@@ -51,26 +53,44 @@ func requestSession(ctx context.Context, endpoint, token string, body any) (Sess
 	return reply, nil
 }
 
-func StartSessionKeepAlive(ctx context.Context, cfg *ServerSessionConfig) error {
-	for {
-		session := cfg.Snapshot()
-		refreshAt := session.ExpiresAt.Add(-5 * time.Minute)
+func StartSessionKeepAlive(ctx context.Context, cfg *ServerSessionConfig, logger *zerolog.Logger) error {
+	session := cfg.Snapshot()
+	timer := time.NewTimer(sessionRefreshDelay(session.ExpiresAt))
+	defer timer.Stop()
 
+	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(time.Until(refreshAt)):
+		case <-timer.C:
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 
-		logger.Info().Msg("refreshing server session...")
+		logger.Info().Msg("refreshing server session")
 		newSession, err := RefreshSession(ctx, session.SessionToken)
 		if err != nil {
-			return err
+			if ctx.Err() != nil {
+				return nil
+			}
+			return fmt.Errorf("refresh server session: %w", err)
 		}
 
 		cfg.mu.Lock()
 		cfg.session = newSession
 		cfg.mu.Unlock()
-		logger.Info().Msg("successfully refreshed server session!")
+		session = newSession
+		logger.Info().Msg("refreshed server session")
+		timer.Reset(sessionRefreshDelay(session.ExpiresAt))
 	}
+}
+
+func sessionRefreshDelay(expiresAt time.Time) time.Duration {
+	remaining := time.Until(expiresAt)
+	delay := remaining - 5*time.Minute
+	if delay <= 0 {
+		return remaining / 2
+	}
+	return delay
 }

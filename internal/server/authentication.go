@@ -86,7 +86,7 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 	}
 	skin, err := world.ParsePlayerSkin(c.pendingIdentity.SkinJSON)
 	if err != nil {
-		logger.Debug().Err(err).Msg("using the default player model")
+		c.server.logger.Debug().Err(err).Msg("using the default player model")
 	}
 	c.pendingIdentity.SkinJSON = ""
 	authenticatedPlayer := &player{
@@ -100,6 +100,6 @@ func (c *clientConn) AuthenticationHandler(ctx context.Context, p packet.Packet)
 }
 
 func (c *clientConn) rejectAuthentication(reason string, err error) error {
-	logger.Debug().Str("reason", reason).Err(err).Msg("player authentication rejected")
+	c.server.logger.Debug().Str("reason", reason).Err(err).Msg("player authentication rejected")
 	return c.Disconnect(message.Translation("client.general.disconnect."+reason), DisconnectAuthFailed)
 }

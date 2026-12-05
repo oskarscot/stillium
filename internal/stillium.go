@@ -2,9 +2,7 @@ package stillium
 
 import (
 	"context"
-	"os"
-	"os/signal"
-	"syscall"
+	"errors"
 
 	"github.com/oskarscot/stillium/internal/auth"
 	"github.com/oskarscot/stillium/internal/config"
@@ -13,45 +11,35 @@ import (
 )
 
 type Stillium struct {
-	Logger        *zerolog.Logger
-	Config        *config.Config
-	ServerSession *auth.ServerSessionConfig
+	logger *zerolog.Logger
+	config *config.Config
 }
 
 func NewApplication(logger *zerolog.Logger, cfg *config.Config) *Stillium {
-	return &Stillium{
-		Logger: logger,
-		Config: cfg,
-	}
+	return &Stillium{logger: logger, config: cfg}
 }
 
-func (s *Stillium) Run() error {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-
-	sessionErr := make(chan error, 1)
-
-	cfg, err := auth.AuthenticateServer(ctx)
+func (s *Stillium) Run(ctx context.Context) error {
+	session, err := auth.AuthenticateServer(ctx, s.logger)
 	if err != nil {
 		return err
 	}
-	s.ServerSession = cfg
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	sessionDone := make(chan error, 1)
 	go func() {
-		if err := auth.StartSessionKeepAlive(ctx, cfg); err != nil && ctx.Err() == nil {
-			sessionErr <- err
+		err := auth.StartSessionKeepAlive(ctx, session, s.logger)
+		sessionDone <- err
+		if err != nil {
 			cancel()
 		}
 	}()
 
-	s.Logger.Info().Msg("server authenticated")
-	srv := server.NewServer(&s.Config.Server, cfg)
+	s.logger.Info().Msg("server authenticated")
+	srv := server.NewServer(&s.config.Server, session, s.logger)
 	serveErr := srv.ListenAndServe(ctx)
-
-	select {
-	case err := <-sessionErr:
-		return err
-	default:
-		return serveErr
-	}
+	cancel()
+	return errors.Join(serveErr, <-sessionDone)
 }

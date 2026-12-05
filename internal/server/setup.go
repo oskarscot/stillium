@@ -26,14 +26,14 @@ func (p *player) beginSetup() error {
 	}
 
 	p.handler = p.SetupHandler
-	logger.Info().Str("username", p.Username).Str("uuid", p.UUID).Msg("player authentication complete")
+	p.server.logger.Info().Str("username", p.Username).Str("uuid", p.UUID).Msg("player authentication complete")
 	return nil
 }
 
 func (p *player) SetupHandler(ctx context.Context, pkt packet.Packet) error {
 	switch pkt := pkt.(type) {
 	case *setup.ViewRadius:
-		logger.Trace().Int32("blocks", pkt.Value).Msg("client view radius")
+		p.server.logger.Trace().Int32("blocks", pkt.Value).Msg("client view radius")
 	case *setup.RequestAssets:
 		if p.setupAssetsSent {
 			return fmt.Errorf("duplicate RequestAssets")
@@ -56,7 +56,7 @@ func (p *player) sendSetupAssets(ctx context.Context, requested []setup.Asset) e
 	if err != nil {
 		return err
 	}
-	logger.Debug().Int("files", len(files)).Msg("client requested common assets")
+	p.server.logger.Debug().Int("files", len(files)).Msg("client requested common assets")
 	if len(files) != 0 {
 		buffer := make([]byte, setup.AssetPartSize)
 		for _, file := range files {

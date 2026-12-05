@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	stillium "github.com/oskarscot/stillium/internal"
@@ -11,39 +14,31 @@ import (
 
 func main() {
 	logger := zerolog.New(zerolog.ConsoleWriter{
-		Out:        os.Stdout,
+		Out:        os.Stderr,
 		TimeFormat: time.RFC3339,
 	}).With().Timestamp().Logger()
 
+	if err := run(logger); err != nil {
+		logger.Error().Err(err).Msg("stillium stopped")
+		os.Exit(1)
+	}
+}
+
+func run(logger zerolog.Logger) error {
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		logger.Panic().Err(err).Msg("failed to load config")
+		return err
 	}
 
-	logger.Info().Msg("config loaded!")
-
-	var logLevel zerolog.Level
-	switch cfg.App.LogLevel {
-	case "trace":
-		logLevel = zerolog.TraceLevel
-	case "debug":
-		logLevel = zerolog.DebugLevel
-	case "info":
-		logLevel = zerolog.InfoLevel
-	case "warn":
-		logLevel = zerolog.WarnLevel
-	case "error":
-		logLevel = zerolog.WarnLevel
-	default:
-		logLevel = zerolog.InfoLevel
+	level, err := zerolog.ParseLevel(cfg.App.LogLevel)
+	if err != nil {
+		level = zerolog.InfoLevel
 	}
+	logger = logger.Level(level)
+	logger.Info().Msg("config loaded")
+	logger.Debug().Str("level", level.String()).Msg("log level set")
 
-	zerolog.SetGlobalLevel(logLevel)
-	logger.Debug().Str("level", logLevel.String()).Msg("log level set")
-
-	s := stillium.NewApplication(&logger, cfg)
-
-	if err := s.Run(); err != nil {
-		logger.Fatal().Err(err).Msg("failed to run stillium")
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return stillium.NewApplication(&logger, cfg).Run(ctx)
 }

@@ -6,13 +6,14 @@ import (
 	"time"
 
 	"github.com/oskarscot/stillium/internal/packet/world"
+	"github.com/rs/zerolog"
 )
 
 const worldTicksPerSecond = 30
 const worldTickInterval = time.Second / worldTicksPerSecond
 
 type pendingMovement struct {
-	ctx       context.Context
+	done      <-chan struct{}
 	transform Transform
 }
 
@@ -27,7 +28,7 @@ func (loop *worldTickLoop) recordMovement(ctx context.Context, p *player, moveme
 	}
 	loop.mu.Lock()
 	loop.movements[p] = pendingMovement{
-		ctx:       ctx,
+		done:      ctx.Done(),
 		transform: Transform{Position: *movement.AbsolutePosition, onGround: movement.OnGround},
 	}
 	loop.mu.Unlock()
@@ -39,7 +40,7 @@ func (loop *worldTickLoop) removePlayer(p *player) {
 	loop.mu.Unlock()
 }
 
-func (loop *worldTickLoop) run(ctx context.Context) {
+func (loop *worldTickLoop) run(ctx context.Context, logger *zerolog.Logger) {
 	ticker := time.NewTicker(worldTickInterval)
 	defer ticker.Stop()
 
@@ -56,18 +57,25 @@ func (loop *worldTickLoop) run(ctx context.Context) {
 
 			for p, movement := range batch {
 				transform := movement.transform
-				if movement.ctx.Err() != nil || p.transform == transform {
+				select {
+				case <-movement.done:
+					continue
+				default:
+				}
+				if p.transform == transform {
 					continue
 				}
 
 				p.transform = transform
-				logger.Trace().Str("username", p.Username).
-					Str("world", p.world.id.String()).
-					Float64("x", transform.X).
-					Float64("y", transform.Y).
-					Float64("z", transform.Z).
-					Bool("onGround", transform.onGround).
-					Msg("player moving")
+				if event := logger.Trace(); event.Enabled() {
+					event.Str("username", p.Username).
+						Str("world", p.world.id.String()).
+						Float64("x", transform.X).
+						Float64("y", transform.Y).
+						Float64("z", transform.Z).
+						Bool("onGround", transform.onGround).
+						Msg("player moving")
+				}
 			}
 			clear(batch)
 		}

@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sync"
-	"time"
 
 	playerauth "github.com/oskarscot/stillium/internal/auth"
 	"github.com/oskarscot/stillium/internal/config"
@@ -23,13 +21,6 @@ const (
 	BuildNumber int = 258
 )
 
-var (
-	logger zerolog.Logger = zerolog.New(zerolog.ConsoleWriter{
-		Out:        os.Stdout,
-		TimeFormat: time.RFC3339,
-	}).With().Timestamp().Logger()
-)
-
 type Server struct {
 	logger         *zerolog.Logger
 	cfg            config.ServerConfig
@@ -41,9 +32,9 @@ type Server struct {
 	playerAuth     *playerauth.PlayerAuthenticator
 }
 
-func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig) *Server {
+func NewServer(cfg *config.ServerConfig, session *playerauth.ServerSessionConfig, logger *zerolog.Logger) *Server {
 	return &Server{
-		logger:         &logger,
+		logger:         logger,
 		cfg:            *cfg,
 		packetRegistry: newPacketRegistry(),
 		worldTicks:     worldTickLoop{movements: make(map[*player]pendingMovement)},
@@ -99,7 +90,7 @@ func (s *Server) serveConnections(ctx context.Context, listener *quic.Listener, 
 		listener.Close()
 		workers.Wait()
 	}()
-	workers.Go(func() { s.worldTicks.run(ctx) })
+	workers.Go(func() { s.worldTicks.run(ctx, s.logger) })
 
 	for ctx.Err() == nil {
 		conn, err := listener.Accept(ctx)
